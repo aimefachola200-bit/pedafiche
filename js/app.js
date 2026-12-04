@@ -1,0 +1,284 @@
+/* PédaFiche Bénin — version hors ligne (GitHub Pages). Conception : Maître Aimé FACHOLA */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const txt = s => esc(s).replace(/\*\*(.+?)\*\*/gs, '<b>$1</b>').replace(/\*\*/g, '').replace(/\n/g, '<br>');
+const cache = {};
+async function charger(p) { if (!cache[p]) { const r = await fetch(p); if (!r.ok) throw new Error(p); cache[p] = await r.json(); } return cache[p]; }
+let META;
+const LS = {
+  lire(k, d) { try { const v = localStorage.getItem('pf.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  ecrire(k, v) { try { localStorage.setItem('pf.' + k, JSON.stringify(v)); } catch { } }
+};
+const profil = () => LS.lire('profil', { nom: '', ecole: '', circ: '', classes: [] });
+const fait = () => LS.lire('fait', {});
+const fmt = iso => iso.split('-').reverse().join('/');
+const jourLib = iso => { const d = new Date(iso + 'T12:00:00'); return ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getDay()] + ' ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+const lundiDe = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const pastille = m => `<span class="pastille" style="background:${META.couleur_mat[m] || '#555'}">${esc(META.lib_mat[m] || m)}</span>`;
+
+function paysage(on) { $('#pg').textContent = on ? '@page{size:A4 landscape;margin:8mm}' : '@page{size:A4;margin:10mm}'; }
+function filigrane() {
+  const n = profil().nom || '', el = $('#filigrane'); el.innerHTML = '';
+  if (!n) return;
+  for (let y = 0; y < 1300; y += 170) for (let x = -150; x < 1000; x += 300) { const s = document.createElement('span'); s.textContent = n; s.style.left = (x + ((y / 170 | 0) % 2) * 150) + 'px'; s.style.top = y + 'px'; el.append(s); }
+}
+function ajuster() {   // réduit la police jusqu'à ce que chaque feuille tienne
+  document.querySelectorAll('.feuille.fit').forEach(f => { let t = 12; f.style.fontSize = t + 'px'; while (f.scrollHeight > f.clientHeight + 1 && t > 7) { t -= .5; f.style.fontSize = t + 'px'; } });
+}
+window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
+
+function nav() {
+  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/profil">Mon profil</a>';
+  $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
+}
+function classeNav(i, actif) {
+  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul']];
+  return '<div class="onglets noprint">' + L.map(([k, t]) => `<a class="${actif === k ? 'on' : ''}" href="#/c/${i}${k ? '/' + k : ''}">${t}</a>`).join('') + '</div>';
+}
+const imprimer = (t = 'Imprimer / Enregistrer en PDF') => `<button class="btn noprint" onclick="window.print()">${t}</button>`;
+
+/* ----------------------------------------------------------------- accueil / profil */
+function accueil() {
+  const p = profil();
+  if (!p.classes.length) return profilPage(true);
+  $('#app').innerHTML = `<h1>Mes classes</h1><div class="grille">${p.classes.map((c, i) => `<div class="carte"><h2>${esc(c.nom)} — ${esc(META.lib_cours[c.cours])}</h2>
+    <div class="petit">${esc(c.ecole || p.ecole)} · effectif ${esc(c.effectif || '…')}</div><div class="barre"><a class="btn" href="#/c/${i}">Ouvrir</a></div></div>`).join('')}</div>
+    <div class="barre"><a class="btn sec" href="#/profil">Modifier mon profil et mes classes</a></div>
+    <p class="petit">Application hors ligne : vos réglages et votre suivi restent sur cet appareil. Le nom saisi dans « Mon profil » s'imprime en filigrane sur chaque document.</p>`;
+}
+function profilPage(premier) {
+  const p = profil();
+  const ligne = (c, i) => `<tr><td><input name="cn${i}" value="${esc(c.nom)}" placeholder="CM2 A"></td><td><select name="cc${i}">${META.cours.map(k => `<option value="${k}" ${c.cours === k ? 'selected' : ''}>${esc(META.lib_cours[k])}</option>`).join('')}</select></td><td><input name="ce${i}" value="${esc(c.effectif)}" size="4"></td></tr>`;
+  const cl = [...p.classes, { nom: '', cours: 'CM2', effectif: '' }];
+  $('#app').innerHTML = `<h1>${premier ? 'Bienvenue — créez votre profil' : 'Mon profil'}</h1><form id="f" class="carte">
+   <p>Nom et prénoms de l'enseignant(e) (imprimé en filigrane) :<br><input name="nom" value="${esc(p.nom)}" size="40" placeholder="Prénom NOM"></p>
+   <p>École : <input name="ecole" value="${esc(p.ecole)}" size="30"> Circonscription scolaire : <input name="circ" value="${esc(p.circ)}" size="24"></p>
+   <table><tr><th>Classe</th><th>Cours</th><th>Effectif</th></tr>${cl.map(ligne).join('')}</table>
+   <p class="petit">Une ligne vide est ajoutée à chaque enregistrement pour une autre classe.</p><button class="btn">Enregistrer</button></form>`;
+  $('#f').onsubmit = e => {
+    e.preventDefault(); const d = new FormData(e.target), classes = [];
+    for (let i = 0; i < cl.length; i++) if ((d.get('cn' + i) || '').trim()) classes.push({ nom: d.get('cn' + i).trim(), cours: d.get('cc' + i), effectif: d.get('ce' + i) });
+    LS.ecrire('profil', { nom: d.get('nom').trim(), ecole: d.get('ecole').trim(), circ: d.get('circ').trim(), classes }); filigrane(); location.hash = '#/';
+    if (location.hash === '#/') accueil();
+  };
+}
+
+/* ----------------------------------------------------------------- semaine */
+async function semaine(i, params) {
+  const c = profil().classes[i], D = await charger(`data/semaine/${c.cours}.json`);
+  const cles = Object.keys(D.semaines).sort();
+  let ref = params.get('s') || iso(lundiDe(new Date()));
+  if (!D.semaines[ref]) ref = ref < cles[0] ? cles[0] : cles[cles.length - 1];
+  const k = cles.indexOf(ref), S = D.semaines[ref], f = fait();
+  const lien = x => x ? `<a class="btn sec" href="#/c/${i}?s=${x}">${fmt(x)}</a>` : '';
+  const jours = S.jours.map(j => `<div class="jour ${j.classe ? '' : 'off'}"><b>${jourLib(j.date)}</b>${j.evts.map(e => `<div class="petit">${esc(e)}</div>`).join('')}${j.classe ? '' : '<div class="petit">Pas de classe</div>'}
+    ${j.creneaux.map(cr => `<div class="cr"><span class="petit">${esc(cr.horaire)}</span><br>${esc(cr.libelle)}${cr.fiche_id ? `<br><a class="${f[cr.fiche_id] ? 'fait' : ''}" href="#/c/${i}/fiche/${cr.fiche_id}">${esc(cr.fiche_titre)}</a>` : ''}</div>`).join('')}</div>`).join('');
+  const sug = Object.entries(S.sugg).map(([m, l]) => `<div class="carte">${pastille(m)}<ul>${l.map(x => `<li><a class="${f[x.id] ? 'fait' : ''}" href="#/c/${i}/fiche/${x.id}">${esc(x.titre)}</a></li>`).join('')}</ul></div>`).join('');
+  $('#app').innerHTML = `<h1>${esc(c.nom)} — ${esc(META.lib_cours[c.cours])}</h1>${classeNav(i, '')}
+   <div class="barre"><b>Semaine du ${fmt(ref)}</b> ${S.trimestre ? '· ' + esc(S.trimestre) : ''} ${lien(cles[k - 1])} ${lien(cles[k + 1])} <a class="btn sec" href="#/c/${i}">Aujourd'hui</a>
+   ${Object.keys(S.sugg).length ? `<a class="btn" href="#/c/${i}/classeur?s=${ref}">Classeur de la semaine (impression)</a>` : ''}</div>
+   <div class="sem">${jours}</div><h2>Fiches à préparer cette semaine</h2>${sug || '<div class="carte">Aucune fiche prévue cette semaine.</div>'}`;
+}
+async function classeur(i, params) {
+  const c = profil().classes[i], D = await charger(`data/semaine/${c.cours}.json`), F = await charger(`data/fiches/${c.cours}.json`);
+  const S = D.semaines[params.get('s')]; if (!S) return introuvable();
+  const ids = META.ordre_mat.flatMap(m => (S.sugg[m] || []).map(x => x.id)).slice(0, 40), par = Object.fromEntries(F.map(f => [f.id, f]));
+  $('#app').innerHTML = `<div class="barre noprint"><a class="btn sec" href="#/c/${i}?s=${params.get('s')}">← Retour</a>${imprimer()}<span class="petit">Chaque fiche occupe une feuille recto-verso.</span></div>` + ids.map(id => fichePages(par[id], c)).join('');
+  filigrane(); ajuster();
+}
+
+/* ----------------------------------------------------------------- fiches */
+async function fiches(i, params) {
+  const c = profil().classes[i], F = await charger(`data/fiches/${c.cours}.json`), f = fait();
+  const mats = META.ordre_mat.filter(m => F.some(x => x.matiere === m));
+  const mat = mats.includes(params.get('m')) ? params.get('m') : mats[0], q = (params.get('q') || '').trim();
+  const sa = s => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  let liste = F.filter(x => x.matiere === mat);
+  if (q) { const mots = sa(q).split(/\s+/); liste = liste.filter(x => { const t = sa(['titre', 'intitule', 'sous_matiere', 'contenus', 'unite'].map(k => x[k] || '').join(' ')); return mots.every(m => t.includes(m)); }); }
+  const unites = []; let last = null;
+  for (const x of liste.slice(0, 400)) { const cle = [x.sous_matiere, x.unite, x.sa, x.intitule].join('|'); if (cle !== last) { unites.push({ x, l: [] }); last = cle; } unites[unites.length - 1].l.push(x); }
+  $('#app').innerHTML = `<h1>Fiches — ${esc(c.nom)}</h1>${classeNav(i, 'fiches')}
+   <form class="barre" id="ff"><select name="m">${mats.map(m => `<option value="${m}" ${m === mat ? 'selected' : ''}>${esc(META.lib_mat[m])}</option>`).join('')}</select>
+   <input name="q" value="${esc(q)}" placeholder="Rechercher un titre…"><button class="btn">Chercher</button> <span class="petit">${liste.length} fiche(s)</span></form>
+   ${unites.map(u => `<div class="carte"><b>${esc([u.x.sous_matiere, u.x.unite].filter(Boolean).join(' — '))}</b> ${esc(u.x.intitule || '')} ${u.x.sa ? `<span class="petit">SA ${esc(u.x.sa)}</span>` : ''}<ul>${u.l.map(x => `<li><a class="${f[x.id] ? 'fait' : ''}" href="#/c/${i}/fiche/${x.id}">${esc(x.titre)}</a> <span class="petit">${esc(x.duree || '')}${x.seance ? ' · S' + x.seance : ''}</span></li>`).join('')}</ul></div>`).join('')}`;
+  $('#ff').onsubmit = e => { e.preventDefault(); const d = new FormData(e.target); location.hash = `#/c/${i}/fiches?m=${d.get('m')}&q=${encodeURIComponent(d.get('q'))}`; };
+  $('#ff').m.onchange = () => $('#ff').requestSubmit();
+}
+function fichePages(f, c) {
+  const p = profil(), col = META.couleur_mat[f.matiere] || '#1A3A6B', T = (k, v) => v ? `<tr><td class="k">${k}</td><td>${txt(v)}</td></tr>` : '';
+  const plan = [['Compétence disciplinaire', 'cd'], ['Compétences transversales', 'ct'], ['Contenus / connaissances', 'contenus'], ['Stratégies', 'strategies'], ['Matériel / supports', 'materiel'], ['Objectifs', 'objectifs']]
+    .filter(([, k]) => f[k] && !String(f[k]).toLowerCase().startsWith('confer')).map(([a, k]) => T(a, f[k])).join('');
+  const ban = (t, d) => `<div class="bandeau" style="background:${col}"><span>${txt(t)}</span><span>${txt(d)}</span></div>`;
+  const rect = `<div class="feuille fit">${ban(`${META.lib_mat[f.matiere]}${f.sous_matiere ? ' — ' + f.sous_matiere : ''}`, `${f.cours} · ${f.duree || ''}`)}
+   <table style="margin-top:4px"><tr><td class="k">Enseignant(e)</td><td>${esc(p.nom)}</td><td class="k">École</td><td>${esc(c.ecole || p.ecole)}</td></tr>
+   <tr><td class="k">Circonscription</td><td>${esc(p.circ)}</td><td class="k">Année</td><td>${esc(META.annee)}</td></tr>
+   <tr><td class="k">Classe / effectif</td><td>${esc(c.nom)} / ${esc(c.effectif)}</td><td class="k">Date</td><td>…… / …… / ………</td></tr>
+   <tr><td class="k">Unité / SA / séance</td><td colspan="3">${esc(f.unite || '')} — ${esc(f.intitule || '')} — SA ${esc(f.sa || '…')} / S${esc(f.seance || '…')}</td></tr></table>
+   <h2 class="t">${txt(f.titre)}</h2><table>${plan}</table>${f.activite_preliminaire ? `<table>${T('Activité préliminaire', f.activite_preliminaire)}</table>` : ''}</div>`;
+  const lignes = (f.deroulement || []).map(r => `<tr><td style="width:19%"><b>${txt(String(r[0] || '').replace(/\*\*/g, ''))}</b></td><td style="width:58%">${txt(r[1])}</td><td style="width:23%"><i>${txt(r[2])}</i></td></tr>`).join('');
+  const fin = [['Évaluation', f.evaluation], ['Projection', f.projection]].filter(x => x[1]).map(([a, v]) => T(a, v)).join('');
+  const verso = `<div class="feuille fit"><h2 class="t">DÉROULEMENT DE LA SÉANCE</h2><table><tr style="background:${col};color:#fff"><th>Phases</th><th>Consignes (activités)</th><th>Résultats attendus</th></tr>${lignes}</table>
+   ${fin ? `<table>${fin}</table>` : ''}${f.je_retiens ? `<table>${T('Je retiens', f.je_retiens)}</table>` : ''}${f.mention ? `<div class="petit"><i>${txt(f.mention)}</i></div>` : ''}</div>`;
+  return rect + verso;
+}
+async function fiche(i, id) {
+  const c = profil().classes[i], F = await charger(`data/fiches/${c.cours}.json`), f = F.find(x => x.id === id); if (!f) return introuvable();
+  const R = await charger(`data/resumes/${c.cours}.json`), liés = R.filter(r => (r.fiches || []).includes(id)), fa = fait(), s = fa[id];
+  $('#app').innerHTML = `<h1>${esc(f.titre)}</h1>${classeNav(i, 'fiches')}<div class="barre noprint"><a class="btn sec" href="#/c/${i}/fiches?m=${f.matiere}">← Fiches</a>${imprimer('Imprimer la fiche (recto-verso)')}
+   <label><input type="checkbox" id="ok" ${s ? 'checked' : ''}> Séance réalisée ${s ? '(le ' + fmt(s.date) + ')' : ''}</label><input id="obs" placeholder="Observation" value="${esc(s ? s.obs : '')}" size="30"></div>
+   ${liés.length ? `<div class="barre noprint">Résumés liés : ${liés.map(r => `<a href="#/c/${i}/resume/${r.id}">${esc(r.titre)}</a>`).join(' · ')}</div>` : ''}${fichePages(f, c)}`;
+  const maj = () => { const x = fait(); if ($('#ok').checked) x[id] = { date: iso(new Date()), obs: $('#obs').value.slice(0, 500) }; else delete x[id]; LS.ecrire('fait', x); };
+  $('#ok').onchange = () => { maj(); fiche(i, id); }; $('#obs').onchange = maj; filigrane(); ajuster();
+}
+
+/* ----------------------------------------------------------------- résumés */
+async function resumes(i, params) {
+  const c = profil().classes[i], R = await charger(`data/resumes/${c.cours}.json`);
+  const mats = META.ordre_mat.filter(m => R.some(x => x.matiere === m)); if (!mats.length) { $('#app').innerHTML = `<h1>Résumés</h1>${classeNav(i, 'resumes')}<div class="carte">Pas de résumés pour cette classe.</div>`; return; }
+  const mat = mats.includes(params.get('m')) ? params.get('m') : mats[0], mois = params.get('mo') || '', q = (params.get('q') || '').trim();
+  const sa = s => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  let l = R.filter(r => r.matiere === mat && (!mois || r.mois === mois));
+  if (q) { const mots = sa(q).split(/\s+/); l = l.filter(r => { const t = sa(['titre', 'domaine', 'regle', 'collection'].map(k => r[k] || '').join(' ')); return mots.every(m => t.includes(m)); }); }
+  $('#app').innerHTML = `<h1>Résumés — ${esc(c.nom)}</h1>${classeNav(i, 'resumes')}
+   <form class="barre" id="rf"><select name="m">${mats.map(m => `<option value="${m}" ${m === mat ? 'selected' : ''}>${esc(META.lib_mat[m])}</option>`).join('')}</select>
+   <select name="mo"><option value="">Tous les mois</option>${META.mois.map(m => `<option ${m === mois ? 'selected' : ''}>${m}</option>`).join('')}</select>
+   <input name="q" value="${esc(q)}" placeholder="Rechercher…"><button class="btn">Chercher</button> <span class="petit">${l.length} résumé(s)</span></form>
+   <table><tr><th>Titre</th><th>Domaine</th><th>Mois</th></tr>${l.slice(0, 300).map(r => `<tr><td><a href="#/c/${i}/resume/${r.id}">${esc(r.titre)}</a></td><td>${esc([r.collection, r.domaine].filter(Boolean).join(' — '))}</td><td>${esc(r.mois || '')}</td></tr>`).join('')}</table>`;
+  $('#rf').onsubmit = e => { e.preventDefault(); const d = new FormData(e.target); location.hash = `#/c/${i}/resumes?m=${d.get('m')}&mo=${encodeURIComponent(d.get('mo'))}&q=${encodeURIComponent(d.get('q'))}`; };
+  $('#rf').m.onchange = $('#rf').mo.onchange = () => $('#rf').requestSubmit();
+}
+async function resume(i, id, params) {
+  const c = profil().classes[i], R = await charger(`data/resumes/${c.cours}.json`), r = R.find(x => x.id === id); if (!r) return introuvable();
+  const corr = params.get('corrige') !== '0', col = META.couleur_mat[r.matiere] || '#1A3A6B', exos = (r.exercices || []).filter(e => e && typeof e === 'object');
+  const voc = Array.isArray(r.vocabulaire) ? r.vocabulaire.join(', ') : r.vocabulaire;
+  const bloc = [['Je retiens', r.regle], ['Ma méthode', r.methode], ['Exemple', r.exemple], ['Vocabulaire', voc]].filter(x => x[1]).map(([a, v]) => `<tr><td class="k" style="width:17%">${a}</td><td>${txt(v)}</td></tr>`).join('');
+  $('#app').innerHTML = `<h1>${esc(r.titre)}</h1>${classeNav(i, 'resumes')}<div class="barre noprint"><a class="btn sec" href="#/c/${i}/resumes?m=${r.matiere}">← Résumés</a>${imprimer('Imprimer le résumé')}
+   <a class="btn sec" href="#/c/${i}/resume/${id}?corrige=${corr ? 0 : 1}">${corr ? 'Version élève (sans corrigé)' : 'Version enseignant (avec corrigé)'}</a></div>
+   <div class="feuille fit"><div class="bandeau" style="background:${col}"><span>RÉSUMÉ — ${esc(META.lib_mat[r.matiere])}</span><span>${esc(r.cours)} · ${esc(r.mois || '')}</span></div>
+   <p>Élève : …………………………………………&nbsp;&nbsp; Classe : ${esc(c.nom)} &nbsp;&nbsp; Date : …… / …… / ………</p>
+   <h2 class="t" style="font-size:1.6em">${txt(r.titre)}</h2><div class="petit" style="text-align:center"><i>${esc([r.collection, r.domaine].filter(Boolean).join(' — '))}</i></div>
+   ${bloc ? `<table style="margin-top:6px">${bloc}</table>` : ''}
+   ${exos.length ? `<h3 style="color:${col}">JE M'ENTRAÎNE</h3>${exos.map((e, k) => `<div><b>${k + 1}.</b> ${txt(e.q)}<div style="border-bottom:1px dotted #999;height:16px"></div></div>`).join('')}` : ''}
+   ${corr && exos.length ? `<p class="ens"><b>Corrigé (enseignant)</b></p><table>${exos.map((e, k) => `<tr><td style="width:7%"><b>${k + 1}.</b></td><td>${txt(e.r)}</td></tr>`).join('')}</table>` : ''}
+   ${r.mention ? `<div class="petit"><i>${txt(r.mention)}</i></div>` : ''}</div>`;
+  filigrane(); ajuster();
+}
+
+/* ----------------------------------------------------------------- progression / EDT */
+async function prog(i) {
+  const c = profil().classes[i];
+  if (c.cours === 'MAT') { $('#app').innerHTML = `<h1>Progression annuelle</h1>${classeNav(i, 'prog')}<div class="carte">La progression officielle couvre le CI au CM2.</div>`; return; }
+  const P = await charger(`data/prog/${c.cours}.json`); paysage(true);
+  const cols = META.plan_cols;
+  $('#app').innerHTML = `<h1>Progression annuelle — ${esc(c.nom)}</h1>${classeNav(i, 'prog')}<div class="barre noprint">${imprimer()}</div>
+   <p class="petit">Planification mensuelle officielle ; les fiches correspondantes sont indiquées par matière.</p>
+   <table><tr><th>Mois</th>${cols.map(m => `<th>${esc(META.lib_mat[m] || m)}</th>`).join('')}</tr>${P.map(l => `<tr><td class="c0">${esc(l.trimestre || '')} — ${esc(l.mois)}</td>${cols.map(m => { const x = l.matieres[m]; return `<td>${txt(x.texte)}${x.fiches.length ? `<div class="petit"><a href="#/c/${i}/fiches?m=${m}&mois=${encodeURIComponent(l.mois)}">${x.fiches.length} fiche(s)</a>${x.mode === 'lineaire' ? ' (répartition indicative)' : ''}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  filigrane();
+}
+async function edtPage(i) {
+  const c = profil().classes[i], D = await charger(`data/semaine/${c.cours}.json`), J = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi']; paysage(true);
+  $('#app').innerHTML = `<h1>Emploi du temps — ${esc(c.nom)}</h1>${classeNav(i, 'edt')}<div class="barre noprint">${imprimer()}</div><p class="petit">Modèle officiel (MEMP) du cours.</p>
+   <table><tr><th>Horaire</th>${META.jours.map(j => `<th>${j}</th>`).join('')}</tr>${D.edt.lignes.map(l => `<tr><td class="c0">${esc(l.horaire)}</td>${J.map(j => `<td>${txt(l[j])}</td>`).join('')}</tr>`).join('')}</table>`;
+  filigrane();
+}
+
+/* ----------------------------------------------------------------- calendrier */
+async function calendrier() {
+  const K = await charger('data/calendrier.json'); paysage(false);
+  $('#app').innerHTML = `<h1>Calendrier scolaire ${esc(K.annee)}</h1><div class="barre noprint">${imprimer()}</div><p class="petit">${esc(K.ref.reference)}</p>
+   <div class="carte">${K.resume.jours_de_classe} jours de classe · ${K.resume.semaines} semaines · rentrée le ${fmt(K.resume.rentree)} · fin des cours le ${fmt(K.resume.fin_cours)}</div>
+   <table><tr><th>Période</th><th>Type</th><th>Du</th><th>Au</th><th>Précision</th><th>Durée</th></tr>${K.periodes.map(p => `<tr><td>${esc(p.libelle)}</td><td><span class="pastille" style="background:#555">${esc(K.types[p.type])}</span></td><td>${fmt(p.debut)}</td><td>${fmt(p.fin)}</td><td>${esc(p.precision || '')}</td><td>${esc(p.duree || '')}</td></tr>`).join('')}</table>
+   <div>${K.grilles.map(([an, m, sem]) => `<div class="mois"><b>${esc(K.mois_noms[m - 1])} ${an}</b><table><tr>${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<th>${x}</th>`).join('')}</tr>${sem.map(s => `<tr>${s.map(j => j ? `<td class="${j.type}">${j.jour}</td>` : '<td></td>').join('')}</tr>`).join('')}</table></div>`).join('')}</div>
+   <p class="petit">Vert : jour de classe · rouge : férié ou congé · violet : vacances · bleu : événement.</p>`;
+  filigrane();
+}
+
+/* ----------------------------------------------------------------- évaluations */
+async function evals(i, params) {
+  const c = profil().classes[i];
+  if (c.cours === 'MAT') { $('#app').innerHTML = `<h1>Évaluations</h1>${classeNav(i, 'eval')}<div class="carte">La banque d'épreuves couvre le CI au CM2.</div>`; return; }
+  const E = await charger(`data/eval/${c.cours}.json`), per = E.jeux[params.get('p')] ? params.get('p') : E.periodes[0][0];
+  $('#app').innerHTML = `<h1>Évaluations — ${esc(c.nom)}</h1>${classeNav(i, 'eval')}
+   <form class="barre" id="pf"><select name="p">${E.periodes.map(p => `<option value="${p[0]}" ${p[0] === per ? 'selected' : ''}>${esc(p[1])}</option>`).join('')}</select></form>
+   <div class="petit">Épreuves générées d'après la planification annuelle jusqu'à la période choisie. Épreuves conçues selon l'APC — à valider par le conseiller pédagogique.</div>
+   <table><tr><th>Épreuve</th><th>Durée</th><th>Barème</th><th>Documents</th></tr>${E.jeux[per].map(d => `<tr><td>${esc(d.discipline)}<div class="petit">${esc(d.source || '')}</div></td><td>${esc(d.duree)}</td><td>/${esc(d.bareme)}</td>
+   <td>${['sujet', 'corrige', 'grille'].map(m => `<a class="btn sec" href="#/c/${i}/epreuve/${per}/${d.code}/${m}">${{ sujet: 'Sujet', corrige: 'Corrigé', grille: 'Grille' }[m]}</a>`).join(' ')}</td></tr>`).join('')}</table>`;
+  $('#pf').p.onchange = () => location.hash = `#/c/${i}/eval?p=${$('#pf').p.value}`;
+}
+async function epreuve(i, per, code, mode) {
+  const c = profil().classes[i], p = profil(), E = await charger(`data/eval/${c.cours}.json`), d = (E.jeux[per] || []).find(x => x.code === code); if (!d || !['sujet', 'corrige', 'grille'].includes(mode)) return introuvable();
+  const q = (d.consignes || []).map(it => `<div style="margin-top:6px"><b>${txt(it.titre || '')}</b>${(it.questions || []).map(x => `<div>${txt(x.q)}${x.pts ? ` <i>(${x.pts} pt)</i>` : ''}</div>${mode === 'corrige' && x.r ? `<div style="color:#1A5C38">→ ${txt(x.r)}</div>` : mode === 'sujet' ? `<div style="border-bottom:1px dotted #999;height:16px"></div>` : ''}`).join('')}</div>`).join('');
+  const gr = (d.grille || []).map(g => `<tr><td>${txt(g.critere)}</td><td>${(g.indicateurs || []).map(x => '☐ ' + txt(x)).join('<br>')}</td><td>${esc(g.points ?? '')}</td></tr>`).join('');
+  $('#app').innerHTML = `<div class="barre noprint"><a class="btn sec" href="#/c/${i}/eval?p=${per}">← Évaluations</a>${imprimer()}</div>
+   <div class="feuille libre" style="font-size:13px"><div style="text-align:center"><b>RÉPUBLIQUE DU BÉNIN</b><br>${esc([p.circ, c.ecole || p.ecole].filter(Boolean).join(' · '))}</div>
+   <h2 class="t">${esc(d.type_lib.toUpperCase())} — ${esc(d.periode_lib)}</h2><div style="text-align:center"><b>${esc(d.discipline)} · ${esc(d.cours)}</b></div>
+   ${mode === 'corrige' ? '<div style="text-align:center;color:#B91C1C"><b>CORRIGÉ TYPE — RÉSERVÉ À L\'ENSEIGNANT</b></div>' : ''}
+   <table style="margin-top:6px"><tr><td>Classe : ${esc(c.nom)}</td><td>Durée : ${esc(d.duree)}</td><td>Barème : /${esc(d.bareme)}</td><td>Date : …/…/……</td></tr><tr><td colspan="3">Nom et prénoms :</td><td>Note : …… /${esc(d.bareme)}</td></tr></table>
+   ${d.contexte ? `<p><b>Contexte :</b> ${txt(d.contexte)}</p>` : ''}${d.support_titre || d.support ? `<p><b>${txt(d.support_titre || 'Support')}</b><br><i>${txt(d.support)}</i></p>` : ''}${d.tache ? `<p><b>Tâche :</b> ${txt(d.tache)}</p>` : ''}
+   ${mode !== 'grille' ? q : ''}${mode !== 'sujet' ? `${d.corrige_note ? `<p><b>Note au correcteur :</b> ${txt(d.corrige_note)}</p>` : ''}${gr ? `<h3>GRILLE DE CORRECTION</h3><table><tr><th>Critère</th><th>Indicateurs</th><th>Points</th></tr>${gr}</table>` : ''}` : ''}</div>`;
+  filigrane();
+}
+
+/* ----------------------------------------------------------------- calcul */
+async function calcul(i, params) {
+  const c = profil().classes[i], K = await charger('data/calcul.json');
+  const cahier = K.cahiers[c.cours], mental = K.mental[c.cours], mode = params.get('v') === 'mental' && mental ? 'mental' : 'cahier', ens = params.get('e') !== '0';
+  if (!cahier) { $('#app').innerHTML = `<h1>Calcul — ${esc(c.nom)}</h1>${classeNav(i, 'calcul')}<div class="carte">Les cahiers de calcul couvrent le CE1 au CM2 (calcul mental : CE2 au CM2).</div>`; return; }
+  const base = `#/c/${i}/calcul?v=${mode}`, per = Number(params.get('p')) || 0;
+  const rep = a => ens ? `<span class="ens"> = ${esc(a)}</span>` : ' = ______';
+  let corps = '';
+  if (mode === 'cahier') {
+    let k = 0; const ligne = (q, a, ex) => `<div style="margin:5px 0">${txt(q)}${ens ? '' : '  ______________________'}${ens ? `<div class="ens" style="margin-left:14px">Corrigé : ${txt(a)}${ex ? ' — Barème : ' + txt(ex) : ''}</div>` : ''}</div>`;
+    corps = `<div class="carte"><h2>Cahier de calcul — ${c.cours}${ens ? ' (enseignant)' : ' (élève)'}</h2><p>${ens ? 'Corrigés calculés.' : 'Nom et prénoms : ______________________   Date : ____________'}</p></div>` +
+      cahier.chapitres.map((ch, j) => `<div class="carte"><h3>${j + 1}. ${esc(ch.titre)}</h3><p style="background:#eef6fb;padding:6px 8px;border-radius:6px"><b>Retiens :</b> ${txt(ch.regle)}</p>${ch.items.map(([q, a]) => { k++; return ligne(k + '. ' + q, a); }).join('')}</div>`).join('') +
+      `<div class="carte"><h3>Évaluation (20 points)</h3><p>${ens ? 'Chaque question est notée sur 5 points.' : 'Durée : 45 minutes. Chaque question est notée sur 5 points.'}</p>${cahier.evaluation.map(([q, a, b], j) => ligne((j + 1) + '. ' + q + ' (5 pts)', a, b)).join('')}</div>`;
+  } else {
+    corps = mental.map((f, n) => ({ f, n })).filter(({ f }) => !per || f.periode === per).map(({ f, n }) => `<div class="carte"><h3>Période ${f.periode} · Fiche ${n + 1} — ${esc(f.titre)}</h3>
+     <p><b>Durée :</b> 10 minutes. <b>Je retiens :</b> ${txt(f.regle)} <i>(exemple : ${txt(f.exemple)})</i></p><p><b>Récitation :</b> table de ${f.table} (dans l'ordre, puis dans le désordre).</p>
+     <b>Brûle-pourpoint</b><div style="display:flex;flex-wrap:wrap;gap:4px 22px;margin:6px 0">${f.brule.map(([q, a], j) => `<span>${j + 1}) ${txt(q)}${rep(a)}</span>`).join('')}</div>
+     <b>Cadran opératoire</b><div style="display:flex;flex-wrap:wrap;gap:4px 22px;margin:6px 0">${f.cadran.map(([q, a], j) => `<span>${String.fromCharCode(97 + j)}) ${txt(q)}${rep(a)}</span>`).join('')}</div>
+     <b>Problèmes oraux</b>${f.problemes.map(([q, a], j) => `<div style="margin:4px 0">${j + 1}. ${txt(q)}${ens ? `<div class="ens" style="margin-left:14px">Réponse : ${txt(a)}</div>` : '<div style="margin-left:14px">Réponse : ______________</div>'}</div>`).join('')}</div>`).join('');
+  }
+  $('#app').innerHTML = `<h1>Calcul — ${esc(c.nom)}</h1>${classeNav(i, 'calcul')}<div class="barre noprint">
+   <a class="btn ${mode === 'cahier' ? '' : 'sec'}" href="#/c/${i}/calcul?v=cahier&e=${ens ? 1 : 0}">Cahier de calcul ${c.cours}</a>
+   ${mental ? `<a class="btn ${mode === 'mental' ? '' : 'sec'}" href="#/c/${i}/calcul?v=mental&e=${ens ? 1 : 0}">Calcul mental ${c.cours}</a>` : ''}
+   <a class="btn ${ens ? 'sec' : ''}" href="${base}&e=0">${mode === 'mental' ? 'Fiches de l\'élève' : 'Cahier de l\'élève'}</a><a class="btn ${ens ? '' : 'sec'}" href="${base}&e=1">${mode === 'mental' ? 'Cahier du maître (réponses)' : 'Cahier de l\'enseignant (corrigés)'}</a>
+   ${mode === 'mental' ? [0, 1, 2, 3].map(p => `<a class="btn ${per === p ? '' : 'sec'}" href="${base}&e=${ens ? 1 : 0}&p=${p}">${p ? 'Période ' + p : 'Toutes'}</a>`).join('') : ''}${imprimer()}</div>
+   <div class="calc-print">${corps}</div>`;
+  filigrane();
+}
+
+/* ----------------------------------------------------------------- routeur */
+function introuvable() { $('#app').innerHTML = '<h1>Page introuvable</h1><div class="carte"><a href="#/">Retour à l\'accueil</a></div>'; }
+async function route() {
+  paysage(false); window.scrollTo(0, 0);
+  const [chemin, qs] = (location.hash.slice(1) || '/').split('?'), params = new URLSearchParams(qs || ''), seg = chemin.split('/').filter(Boolean);
+  const p = profil();
+  try {
+    if (!seg.length) return accueil();
+    if (seg[0] === 'profil') return profilPage(false);
+    if (seg[0] === 'calendrier') return await calendrier();
+    if (seg[0] === 'c') {
+      const i = Number(seg[1]); if (!p.classes[i]) return introuvable();
+      const [, , a, b, c2, d] = seg;
+      if (!a) return await semaine(i, params);
+      if (a === 'classeur') return await classeur(i, params);
+      if (a === 'fiches') return await fiches(i, params);
+      if (a === 'fiche') return await fiche(i, b);
+      if (a === 'resumes') return await resumes(i, params);
+      if (a === 'resume') return await resume(i, b, params);
+      if (a === 'prog') return await prog(i);
+      if (a === 'edt') return await edtPage(i);
+      if (a === 'eval') return await evals(i, params);
+      if (a === 'epreuve') return await epreuve(i, b, c2, d);
+      if (a === 'calcul') return await calcul(i, params);
+    }
+    introuvable();
+  } catch (e) { $('#app').innerHTML = `<h1>Erreur de chargement</h1><div class="carte">Les données de cette page ne sont pas disponibles hors ligne pour l'instant. Reconnectez-vous une fois, puis réessayez.<br><span class="petit">${esc(e.message)}</span></div>`; }
+}
+(async () => {
+  META = await charger('data/meta.json'); nav(); filigrane();
+  addEventListener('hashchange', route); route();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+})();
