@@ -1,4 +1,4 @@
-const BUILD = 'v2.2.0';
+const BUILD = 'v2.2.1';
 const CACHE = 'pedafiche-' + BUILD;
 const BASE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest', 'data/meta.json', 'data/calendrier.json', 'data/calcul.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });

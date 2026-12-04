@@ -24,7 +24,7 @@ function filigrane() {
   for (let y = 0; y < 1300; y += 170) for (let x = -150; x < 1000; x += 300) { const s = document.createElement('span'); s.textContent = n; s.style.left = (x + ((y / 170 | 0) % 2) * 150) + 'px'; s.style.top = y + 'px'; el.append(s); }
 }
 function ajuster() {   // réduit la police jusqu'à ce que chaque feuille tienne
-  document.querySelectorAll('.feuille.fit').forEach(f => { let t = 12; f.style.fontSize = t + 'px'; while (f.scrollHeight > f.clientHeight + 1 && t > 7) { t -= .5; f.style.fontSize = t + 'px'; } });
+  document.querySelectorAll('.feuille.fit').forEach(f => { f.classList.remove('libre'); let t = 12; f.style.fontSize = t + 'px'; while (f.scrollHeight > f.clientHeight + 1 && t > 9) { t -= .5; f.style.fontSize = t + 'px'; } if (f.scrollHeight > f.clientHeight + 1) { f.classList.add('libre'); f.style.fontSize = '9px'; } });
 }
 window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
 
@@ -84,7 +84,7 @@ async function classeur(i, params) {
   const c = profil().classes[i], D = await charger(`data/semaine/${c.cours}.json`), F = await charger(`data/fiches/${c.cours}.json`);
   const S = D.semaines[params.get('s')]; if (!S) return introuvable();
   const ids = META.ordre_mat.flatMap(m => (S.sugg[m] || []).map(x => x.id)).slice(0, 40), par = Object.fromEntries(F.map(f => [f.id, f]));
-  $('#app').innerHTML = `<div class="barre noprint"><a class="btn sec" href="#/c/${i}?s=${params.get('s')}">← Retour</a>${imprimer()}<span class="petit">Chaque fiche occupe une feuille recto-verso.</span></div>` + ids.map(id => fichePages(par[id], c)).join('');
+  $('#app').innerHTML = `<div class="barre noprint"><a class="btn sec" href="#/c/${i}?s=${params.get('s')}">← Retour</a>${imprimer()}<span class="petit">Chaque fiche tient sur une page (elle se poursuit sur la suivante si elle est très longue).</span></div>` + ids.map(id => fichePages(par[id], c)).join('');
   filigrane(); ajuster();
 }
 
@@ -110,22 +110,21 @@ function fichePages(f, c) {
   const plan = [['Compétence disciplinaire', 'cd'], ['Compétences transversales', 'ct'], ['Contenus / connaissances', 'contenus'], ['Stratégies', 'strategies'], ['Matériel / supports', 'materiel'], ['Objectifs', 'objectifs']]
     .filter(([, k]) => f[k] && !String(f[k]).toLowerCase().startsWith('confer')).map(([a, k]) => T(a, f[k])).join('');
   const ban = (t, d) => `<div class="bandeau" style="background:${col}"><span>${txt(t)}</span><span>${txt(d)}</span></div>`;
-  const rect = `<div class="feuille fit">${ban(`${META.lib_mat[f.matiere]}${f.sous_matiere ? ' — ' + f.sous_matiere : ''}`, `${f.cours} · ${f.duree || ''}`)}
+  const lignes = (f.deroulement || []).map(r => `<tr><td style="width:19%"><b>${txt(String(r[0] || '').replace(/\*\*/g, ''))}</b></td><td style="width:58%">${txt(r[1])}</td><td style="width:23%"><i>${txt(r[2])}</i></td></tr>`).join('');
+  const fin = [['Évaluation', f.evaluation], ['Projection', f.projection]].filter(x => x[1]).map(([a, v]) => T(a, v)).join('');
+  return `<div class="feuille fit">${ban(`${META.lib_mat[f.matiere]}${f.sous_matiere ? ' — ' + f.sous_matiere : ''}`, `${f.cours} · ${f.duree || ''}`)}
    <table style="margin-top:4px"><tr><td class="k">Enseignant(e)</td><td>${esc(p.nom)}</td><td class="k">École</td><td>${esc(c.ecole || p.ecole)}</td></tr>
    <tr><td class="k">Circonscription</td><td>${esc(p.circ)}</td><td class="k">Année</td><td>${esc(META.annee)}</td></tr>
    <tr><td class="k">Classe / effectif</td><td>${esc(c.nom)} / ${esc(c.effectif)}</td><td class="k">Date</td><td>…… / …… / ………</td></tr>
    <tr><td class="k">Unité / SA / séance</td><td colspan="3">${esc(f.unite || '')} — ${esc(f.intitule || '')} — SA ${esc(f.sa || '…')} / S${esc(f.seance || '…')}</td></tr></table>
-   <h2 class="t">${txt(f.titre)}</h2><table>${plan}</table>${f.activite_preliminaire ? `<table>${T('Activité préliminaire', f.activite_preliminaire)}</table>` : ''}</div>`;
-  const lignes = (f.deroulement || []).map(r => `<tr><td style="width:19%"><b>${txt(String(r[0] || '').replace(/\*\*/g, ''))}</b></td><td style="width:58%">${txt(r[1])}</td><td style="width:23%"><i>${txt(r[2])}</i></td></tr>`).join('');
-  const fin = [['Évaluation', f.evaluation], ['Projection', f.projection]].filter(x => x[1]).map(([a, v]) => T(a, v)).join('');
-  const verso = `<div class="feuille fit"><h2 class="t">DÉROULEMENT DE LA SÉANCE</h2><table><tr style="background:${col};color:#fff"><th>Phases</th><th>Consignes (activités)</th><th>Résultats attendus</th></tr>${lignes}</table>
+   <h2 class="t">${txt(f.titre)}</h2><table>${plan}</table>${f.activite_preliminaire ? `<table>${T('Activité préliminaire', f.activite_preliminaire)}</table>` : ''}
+   <h2 class="t" style="font-size:1.1em">DÉROULEMENT DE LA SÉANCE</h2><table><tr style="background:${col};color:#fff"><th>Phases</th><th>Consignes (activités)</th><th>Résultats attendus</th></tr>${lignes}</table>
    ${fin ? `<table>${fin}</table>` : ''}${f.je_retiens ? `<table>${T('Je retiens', f.je_retiens)}</table>` : ''}${f.mention ? `<div class="petit"><i>${txt(f.mention)}</i></div>` : ''}</div>`;
-  return rect + verso;
 }
 async function fiche(i, id) {
   const c = profil().classes[i], F = await charger(`data/fiches/${c.cours}.json`), f = F.find(x => x.id === id); if (!f) return introuvable();
   const R = await charger(`data/resumes/${c.cours}.json`), liés = R.filter(r => (r.fiches || []).includes(id)), fa = fait(), s = fa[id];
-  $('#app').innerHTML = `<h1>${esc(f.titre)}</h1>${classeNav(i, 'fiches')}<div class="barre noprint"><a class="btn sec" href="#/c/${i}/fiches?m=${f.matiere}">← Fiches</a>${imprimer('Imprimer la fiche (recto-verso)')}
+  $('#app').innerHTML = `<h1>${esc(f.titre)}</h1>${classeNav(i, 'fiches')}<div class="barre noprint"><a class="btn sec" href="#/c/${i}/fiches?m=${f.matiere}">← Fiches</a>${imprimer('Imprimer la fiche')}
    <label><input type="checkbox" id="ok" ${s ? 'checked' : ''}> Séance réalisée ${s ? '(le ' + fmt(s.date) + ')' : ''}</label><input id="obs" placeholder="Observation" value="${esc(s ? s.obs : '')}" size="30"></div>
    ${liés.length ? `<div class="barre noprint">Résumés liés : ${liés.map(r => `<a href="#/c/${i}/resume/${r.id}">${esc(r.titre)}</a>`).join(' · ')}</div>` : ''}${fichePages(f, c)}`;
   const maj = () => { const x = fait(); if ($('#ok').checked) x[id] = { date: iso(new Date()), obs: $('#obs').value.slice(0, 500) }; else delete x[id]; LS.ecrire('fait', x); };

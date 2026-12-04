@@ -45,7 +45,9 @@ input,select,textarea{font:inherit;padding:.35rem;border:1px solid #b9c4b9;borde
  .feuille{border:0;margin:0;padding:0;width:auto;height:268mm;page-break-after:always;break-after:page}
  .feuille.libre,main>.feuille:last-child{height:auto;page-break-after:auto;break-after:auto}
  #pied{display:block!important;position:fixed;left:0;right:0;bottom:0;text-align:center;font-size:8px;color:#98a2b3;font-style:italic;padding:0}
- #filigrane{display:block;position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none}
- #filigrane span{position:absolute;transform:rotate(-32deg);font:italic bold 26px "Liberation Serif","Times New Roman",serif;color:rgba(26,58,107,.1);white-space:nowrap}
+ #filigrane{display:block;position:fixed;inset:0;overflow:hidden;z-index:9999;pointer-events:none}
+ #filigrane span{position:absolute;transform:rotate(-32deg);font:italic bold 26px "Liberation Serif","Times New Roman",serif;color:rgba(26,58,107,.13);white-space:nowrap}
  .feuille,main>*{position:relative;z-index:1}
 }
+
+.feuille tr{page-break-inside:avoid;break-inside:avoid}
