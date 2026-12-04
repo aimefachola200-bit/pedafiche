@@ -33,7 +33,7 @@ function nav() {
   $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
-  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul']];
+  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison']];
   return '<div class="onglets noprint">' + L.map(([k, t]) => `<a class="${actif === k ? 'on' : ''}" href="#/c/${i}${k ? '/' + k : ''}">${t}</a>`).join('') + '</div>';
 }
 const imprimer = (t = 'Imprimer / Enregistrer en PDF') => `<button class="btn noprint" onclick="window.print()">${t}</button>`;
@@ -248,6 +248,36 @@ async function calcul(i, params) {
   filigrane();
 }
 
+/* ----------------------------------------------------------------- dictées et conjugaison (CE1 à CM2) */
+const fond = 'rgba(128,160,190,.18)', vert = '#1a7f46';
+const exos = (L, ens) => L.map((e, j) => `<div style="margin:8px 0"><b>Exercice ${j + 1}.</b> ${esc(e.consigne)}${e.items.map(([q, a]) => `<div style="margin:3px 0 3px 12px">${esc(q)}${ens ? `<div style="color:${vert};font-style:italic;margin-left:12px">→ ${esc(a)}</div>` : ''}</div>`).join('')}</div>`).join('');
+const choixBarre = (base, n, total, ens, extra = '') => `<div class="barre noprint"><a class="btn ${ens ? 'sec' : ''}" href="${base}&e=0">Cahier de l'élève</a><a class="btn ${ens ? '' : 'sec'}" href="${base}&e=1">Cahier de l'enseignant (corrigés)</a>${imprimer()}${extra}</div>`;
+async function dictees(i, params) {
+  const c = profil().classes[i], K = await charger('data/dictees.json'), L = K[c.cours];
+  if (!L) { $('#app').innerHTML = `<h1>Dictées — ${esc(c.nom)}</h1>${classeNav(i, 'dictees')}<div class="carte">Les cahiers de dictées couvrent le CE1 au CM2.</div>`; return; }
+  const n = Math.min(Math.max(Number(params.get('n')) || 0, 0), L.length - 1), ens = params.get('e') !== '0', d = L[n], base = `#/c/${i}/dictees?n=${n}`;
+  $('#app').innerHTML = `<h1>Dictées — ${esc(c.nom)} (${c.cours})</h1>${classeNav(i, 'dictees')}${choixBarre(base, n, L.length, ens)}
+   <div class="barre noprint"><select id="sd">${L.map((x, k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k + 1}. ${esc(x.titre)}</option>`).join('')}</select>
+   <a class="btn sec" href="#/c/${i}/dictees?n=${(n + L.length - 1) % L.length}&e=${ens ? 1 : 0}">←</a><a class="btn sec" href="#/c/${i}/dictees?n=${(n + 1) % L.length}&e=${ens ? 1 : 0}">→</a></div>
+   <div class="carte"><h2>Dictée n°${d.rang} — ${esc(d.titre)}</h2>${d.notions.map(no => `<p><b>Notion : ${esc(no.titre)}</b> (${esc(no.type)})</p><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(no.regle)}</p>`).join('')}
+   ${exos(d.exercices, ens)}<p><b>Mots à apprendre :</b> ${d.mots.map(esc).join(' - ')}</p>
+   ${ens ? `<b>Texte de la dictée (${d.nb_mots} mots) :</b><p style="background:rgba(255,200,60,.18);padding:8px;border-radius:6px;font-size:1.05em">${esc(d.texte)}</p>` : `<b>Ma dictée :</b>${'<div style="border-bottom:1px solid #999;height:24px"></div>'.repeat(6)}`}
+   <p class="petit">Barème : une faute d'orthographe = 1 point en moins ; une faute sur un mot à apprendre ou sur la notion étudiée = 2 points en moins (sur 20).</p></div>`;
+  $('#sd').onchange = () => location.hash = `#/c/${i}/dictees?n=${$('#sd').value}&e=${ens ? 1 : 0}`; filigrane();
+}
+async function conjugaison(i, params) {
+  const c = profil().classes[i], K = await charger('data/conjugaison.json'), L = K.lecons[c.cours];
+  if (!L) { $('#app').innerHTML = `<h1>Conjugaison — ${esc(c.nom)}</h1>${classeNav(i, 'conjugaison')}<div class="carte">Les livrets de conjugaison couvrent le CE1 au CM2.</div>`; return; }
+  const n = Math.min(Math.max(Number(params.get('n')) || 0, 0), L.length), ens = params.get('e') !== '0', ev = n === L.length, base = `#/c/${i}/conjugaison?n=${n}`;
+  const corps = ev ? `<div class="carte"><h2>Évaluation (20 points)</h2><p>Durée : 45 minutes. Chaque question est notée sur 5 points.</p>${K.evaluation[c.cours].map(([q, a, p], k) => `<div style="margin:6px 0"><b>${k + 1}.</b> ${esc(q)} (${p} pts)${ens ? `<div style="color:${vert};font-style:italic;margin-left:12px">Corrigé : ${esc(a)}</div>` : ''}</div>`).join('')}</div>`
+    : (l => `<div class="carte"><h2>Leçon ${n + 1} — ${esc(l.titre)}</h2><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(l.regle)}</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${l.tableaux.map(t => `<table style="width:auto"><tr><th>${esc(t.inf)} (${esc(t.temps)})</th></tr>${t.lignes.map(x => `<tr><td>${esc(x)}</td></tr>`).join('')}</table>`).join('')}</div>${exos(l.exercices, ens)}</div>`)(L[n]);
+  $('#app').innerHTML = `<h1>Conjugaison — ${esc(c.nom)} (${c.cours})</h1>${classeNav(i, 'conjugaison')}${choixBarre(base, n, L.length, ens)}
+   <div class="barre noprint"><select id="sc">${L.map((x, k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k + 1}. ${esc(x.titre)}</option>`).join('')}<option value="${L.length}" ${ev ? 'selected' : ''}>Évaluation (20 points)</option></select>
+   <a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + L.length) % (L.length + 1)}&e=${ens ? 1 : 0}">←</a><a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + 1) % (L.length + 1)}&e=${ens ? 1 : 0}">→</a></div>${corps}`;
+  $('#sc').onchange = () => location.hash = `#/c/${i}/conjugaison?n=${$('#sc').value}&e=${ens ? 1 : 0}`; filigrane();
+}
+
 /* ----------------------------------------------------------------- routeur */
 function introuvable() { $('#app').innerHTML = '<h1>Page introuvable</h1><div class="carte"><a href="#/">Retour à l\'accueil</a></div>'; }
 async function route() {
@@ -272,6 +302,8 @@ async function route() {
       if (a === 'eval') return await evals(i, params);
       if (a === 'epreuve') return await epreuve(i, b, c2, d);
       if (a === 'calcul') return await calcul(i, params);
+      if (a === 'dictees') return await dictees(i, params);
+      if (a === 'conjugaison') return await conjugaison(i, params);
     }
     introuvable();
   } catch (e) { $('#app').innerHTML = `<h1>Erreur de chargement</h1><div class="carte">Les données de cette page ne sont pas disponibles hors ligne pour l'instant. Reconnectez-vous une fois, puis réessayez.<br><span class="petit">${esc(e.message)}</span></div>`; }
