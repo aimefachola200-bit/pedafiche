@@ -1,6 +1,6 @@
-const BUILD = 'v2.3.0';
+const BUILD = 'v2.4.0';
 const CACHE = 'pedafiche-' + BUILD;
-const BASE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest', 'data/meta.json', 'data/calendrier.json', 'data/calcul.json', 'data/dictees.json', 'data/conjugaison.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'];
+const BASE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/doc-export.js', 'manifest.webmanifest', 'data/meta.json', 'data/calendrier.json', 'data/calcul.json', 'data/dictees.json', 'data/conjugaison.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('pedafiche-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

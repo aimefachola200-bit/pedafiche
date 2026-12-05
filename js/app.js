@@ -37,6 +37,9 @@ function classeNav(i, actif) {
   return '<div class="onglets noprint">' + L.map(([k, t]) => `<a class="${actif === k ? 'on' : ''}" href="#/c/${i}${k ? '/' + k : ''}">${t}</a>`).join('') + '</div>';
 }
 const imprimer = (t = 'Imprimer / Enregistrer en PDF') => `<button class="btn noprint" onclick="window.print()">${t}</button>`;
+const dl = (t = 'Télécharger PDF / Word') => `<button class="btn noprint" id="dlbtn">${t}</button>`;
+const telecharger = (titre, html) => (window.DocExport ? window.DocExport.choisir(titre, html) : window.print());
+const lierDl = (titre, html) => { const b = $('#dlbtn'); if (b) b.onclick = () => telecharger(titre, typeof html === 'function' ? html() : html); };
 
 /* ----------------------------------------------------------------- accueil / profil */
 function accueil() {
@@ -243,15 +246,20 @@ async function calcul(i, params) {
    <a class="btn ${mode === 'cahier' ? '' : 'sec'}" href="#/c/${i}/calcul?v=cahier&e=${ens ? 1 : 0}">Cahier de calcul ${c.cours}</a>
    ${mental ? `<a class="btn ${mode === 'mental' ? '' : 'sec'}" href="#/c/${i}/calcul?v=mental&e=${ens ? 1 : 0}">Calcul mental ${c.cours}</a>` : ''}
    <a class="btn ${ens ? 'sec' : ''}" href="${base}&e=0">${mode === 'mental' ? 'Fiches de l\'élève' : 'Cahier de l\'élève'}</a><a class="btn ${ens ? '' : 'sec'}" href="${base}&e=1">${mode === 'mental' ? 'Cahier du maître (réponses)' : 'Cahier de l\'enseignant (corrigés)'}</a>
-   ${mode === 'mental' ? [0, 1, 2, 3].map(p => `<a class="btn ${per === p ? '' : 'sec'}" href="${base}&e=${ens ? 1 : 0}&p=${p}">${p ? 'Période ' + p : 'Toutes'}</a>`).join('') : ''}${imprimer()}</div>
+   ${mode === 'mental' ? [0, 1, 2, 3].map(p => `<a class="btn ${per === p ? '' : 'sec'}" href="${base}&e=${ens ? 1 : 0}&p=${p}">${p ? 'Période ' + p : 'Toutes'}</a>`).join('') : ''}${dl()}${imprimer()}</div>
    <div class="calc-print">${corps}</div>`;
+  lierDl((mode === 'mental' ? 'Calcul mental ' : 'Cahier de calcul ') + c.cours + (ens ? ' enseignant' : ' eleve'), () => document.querySelector('.calc-print').innerHTML);
   filigrane();
 }
 
 /* ----------------------------------------------------------------- dictées et conjugaison (CE1 à CM2) */
 const fond = 'rgba(128,160,190,.18)', vert = '#1a7f46';
 const exos = (L, ens) => L.map((e, j) => `<div style="margin:8px 0"><b>Exercice ${j + 1}.</b> ${esc(e.consigne)}${e.items.map(([q, a]) => `<div style="margin:3px 0 3px 12px">${esc(q)}${ens ? `<div style="color:${vert};font-style:italic;margin-left:12px">→ ${esc(a)}</div>` : ''}</div>`).join('')}</div>`).join('');
-const choixBarre = (base, n, total, ens, extra = '') => `<div class="barre noprint"><a class="btn ${ens ? 'sec' : ''}" href="${base}&e=0">Cahier de l'élève</a><a class="btn ${ens ? '' : 'sec'}" href="${base}&e=1">Cahier de l'enseignant (corrigés)</a>${imprimer()}${extra}</div>`;
+const choixBarre = (base, n, total, ens, extra = '') => `<div class="barre noprint"><a class="btn ${ens ? 'sec' : ''}" href="${base}&e=0">Cahier de l'élève</a><a class="btn ${ens ? '' : 'sec'}" href="${base}&e=1">Cahier de l'enseignant (corrigés)</a>${dl()}${imprimer()}${extra}</div>`;
+const carteDict = (d, ens) => `<div class="carte"><h2>Dictée n°${d.rang} — ${esc(d.titre)}</h2>${d.notions.map(no => `<p><b>Notion : ${esc(no.titre)}</b> (${esc(no.type)})</p><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(no.regle)}</p>`).join('')}
+   ${exos(d.exercices, ens)}<p><b>Mots à apprendre :</b> ${d.mots.map(esc).join(' - ')}</p>
+   ${ens ? `<b>Texte de la dictée (${d.nb_mots} mots) :</b><p style="background:rgba(255,200,60,.18);padding:8px;border-radius:6px;font-size:1.05em">${esc(d.texte)}</p>` : `<b>Ma dictée :</b>${'<div style="border-bottom:1px solid #999;height:24px"></div>'.repeat(6)}`}
+   <p class="petit">Barème : une faute d'orthographe = 1 point en moins ; une faute sur un mot à apprendre ou sur la notion étudiée = 2 points en moins (sur 20).</p></div>`;
 async function dictees(i, params) {
   const c = profil().classes[i], K = await charger('data/dictees.json'), L = K[c.cours];
   if (!L) { $('#app').innerHTML = `<h1>Dictées — ${esc(c.nom)}</h1>${classeNav(i, 'dictees')}<div class="carte">Les cahiers de dictées couvrent le CE1 au CM2.</div>`; return; }
@@ -259,23 +267,25 @@ async function dictees(i, params) {
   $('#app').innerHTML = `<h1>Dictées — ${esc(c.nom)} (${c.cours})</h1>${classeNav(i, 'dictees')}${choixBarre(base, n, L.length, ens)}
    <div class="barre noprint"><select id="sd">${L.map((x, k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k + 1}. ${esc(x.titre)}</option>`).join('')}</select>
    <a class="btn sec" href="#/c/${i}/dictees?n=${(n + L.length - 1) % L.length}&e=${ens ? 1 : 0}">←</a><a class="btn sec" href="#/c/${i}/dictees?n=${(n + 1) % L.length}&e=${ens ? 1 : 0}">→</a></div>
-   <div class="carte"><h2>Dictée n°${d.rang} — ${esc(d.titre)}</h2>${d.notions.map(no => `<p><b>Notion : ${esc(no.titre)}</b> (${esc(no.type)})</p><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(no.regle)}</p>`).join('')}
-   ${exos(d.exercices, ens)}<p><b>Mots à apprendre :</b> ${d.mots.map(esc).join(' - ')}</p>
-   ${ens ? `<b>Texte de la dictée (${d.nb_mots} mots) :</b><p style="background:rgba(255,200,60,.18);padding:8px;border-radius:6px;font-size:1.05em">${esc(d.texte)}</p>` : `<b>Ma dictée :</b>${'<div style="border-bottom:1px solid #999;height:24px"></div>'.repeat(6)}`}
-   <p class="petit">Barème : une faute d'orthographe = 1 point en moins ; une faute sur un mot à apprendre ou sur la notion étudiée = 2 points en moins (sur 20).</p></div>`;
+   ${carteDict(d, ens)}`;
+  lierDl('Cahier de dictées ' + c.cours + (ens ? ' enseignant' : ' eleve'), () => `<h2>Cahier de dictées — ${c.cours}${ens ? ' (enseignant)' : ' (élève)'}</h2>${ens ? '' : '<p>Nom et prénoms : ______________________   Date : ____________</p>'}` + L.map(x => carteDict(x, ens)).join(''));
   $('#sd').onchange = () => location.hash = `#/c/${i}/dictees?n=${$('#sd').value}&e=${ens ? 1 : 0}`; filigrane();
 }
+const carteEvalC = (K, cours, ens) => `<div class="carte"><h2>Évaluation (20 points)</h2><p>Durée : 45 minutes. Chaque question est notée sur 5 points.</p>${K.evaluation[cours].map(([q, a, p], k) => `<div style="margin:6px 0"><b>${k + 1}.</b> ${esc(q)} (${p} pts)${ens ? `<div style="color:${vert};font-style:italic;margin-left:12px">Corrigé : ${esc(a)}</div>` : ''}</div>`).join('')}</div>`;
+const carteLecon = (l, n, ens) => `<div class="carte"><h2>Leçon ${n + 1} — ${esc(l.titre)}</h2><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(l.regle)}</p>
+  <div style="display:flex;gap:14px;flex-wrap:wrap">${l.tableaux.map(t => `<table style="width:auto"><tr><th>${esc(t.inf)} (${esc(t.temps)})</th></tr>${t.lignes.map(x => `<tr><td>${esc(x)}</td></tr>`).join('')}</table>`).join('')}</div>${exos(l.exercices, ens)}</div>`;
+const carteRefC = (K, cours) => `<div class="carte"><h2>Tableaux de référence : les groupes, les formes personnelles et impersonnelles</h2>${(K.references[cours] || []).map(t => `<div style="margin:10px 0;overflow-x:auto"><b>${esc(t.titre)}</b><p style="background:${fond};padding:6px 8px;border-radius:6px">${esc(t.note)}</p><table style="width:auto"><tr>${t.entetes.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${t.lignes.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}</div>`;
 async function conjugaison(i, params) {
   const c = profil().classes[i], K = await charger('data/conjugaison.json'), L = K.lecons[c.cours];
   if (!L) { $('#app').innerHTML = `<h1>Conjugaison — ${esc(c.nom)}</h1>${classeNav(i, 'conjugaison')}<div class="carte">Les livrets de conjugaison couvrent le CE1 au CM2.</div>`; return; }
-  const n = Math.min(Math.max(Number(params.get('n')) || 0, 0), L.length), ens = params.get('e') !== '0', ev = n === L.length, base = `#/c/${i}/conjugaison?n=${n}`;
-  const corps = ev ? `<div class="carte"><h2>Évaluation (20 points)</h2><p>Durée : 45 minutes. Chaque question est notée sur 5 points.</p>${K.evaluation[c.cours].map(([q, a, p], k) => `<div style="margin:6px 0"><b>${k + 1}.</b> ${esc(q)} (${p} pts)${ens ? `<div style="color:${vert};font-style:italic;margin-left:12px">Corrigé : ${esc(a)}</div>` : ''}</div>`).join('')}</div>`
-    : (l => `<div class="carte"><h2>Leçon ${n + 1} — ${esc(l.titre)}</h2><p style="background:${fond};padding:6px 8px;border-radius:6px"><b>Je retiens :</b> ${esc(l.regle)}</p>
-      <div style="display:flex;gap:14px;flex-wrap:wrap">${l.tableaux.map(t => `<table style="width:auto"><tr><th>${esc(t.inf)} (${esc(t.temps)})</th></tr>${t.lignes.map(x => `<tr><td>${esc(x)}</td></tr>`).join('')}</table>`).join('')}</div>${exos(l.exercices, ens)}</div>`)(L[n]);
+  const n = Math.min(Math.max(Number(params.get('n')) || 0, 0), L.length + 1), ens = params.get('e') !== '0', ev = n === L.length, ref = n === L.length + 1, base = `#/c/${i}/conjugaison?n=${n}`;
+  const corps = ev ? carteEvalC(K, c.cours, ens) : ref ? carteRefC(K, c.cours) : carteLecon(L[n], n, ens);
   $('#app').innerHTML = `<h1>Conjugaison — ${esc(c.nom)} (${c.cours})</h1>${classeNav(i, 'conjugaison')}${choixBarre(base, n, L.length, ens)}
-   <div class="barre noprint"><select id="sc">${L.map((x, k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k + 1}. ${esc(x.titre)}</option>`).join('')}<option value="${L.length}" ${ev ? 'selected' : ''}>Évaluation (20 points)</option></select>
-   <a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + L.length) % (L.length + 1)}&e=${ens ? 1 : 0}">←</a><a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + 1) % (L.length + 1)}&e=${ens ? 1 : 0}">→</a></div>${corps}`;
-  $('#sc').onchange = () => location.hash = `#/c/${i}/conjugaison?n=${$('#sc').value}&e=${ens ? 1 : 0}`; filigrane();
+   <div class="barre noprint"><select id="sc">${L.map((x, k) => `<option value="${k}" ${k === n ? 'selected' : ''}>${k + 1}. ${esc(x.titre)}</option>`).join('')}<option value="${L.length}" ${ev ? 'selected' : ''}>Évaluation (20 points)</option><option value="${L.length + 1}" ${ref ? 'selected' : ''}>Tableaux de référence (groupes, formes)</option></select>
+   <a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + L.length + 1) % (L.length + 2)}&e=${ens ? 1 : 0}">←</a><a class="btn sec" href="#/c/${i}/conjugaison?n=${(n + 1) % (L.length + 2)}&e=${ens ? 1 : 0}">→</a></div>${corps}`;
+  $('#sc').onchange = () => location.hash = `#/c/${i}/conjugaison?n=${$('#sc').value}&e=${ens ? 1 : 0}`;
+  lierDl('Livret de conjugaison ' + c.cours + (ens ? ' enseignant' : ' eleve'), () => `<h2>Livret de conjugaison — ${c.cours}${ens ? ' (enseignant)' : ' (élève)'}</h2>${ens ? '' : '<p>Nom et prénoms : ______________________   Date : ____________</p>'}` + carteRefC(K, c.cours) + L.map((l, k) => carteLecon(l, k, ens)).join('') + carteEvalC(K, c.cours, ens));
+  filigrane();
 }
 
 /* ----------------------------------------------------------------- routeur */
