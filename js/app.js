@@ -121,8 +121,8 @@ function fichePages(f, c) {
    <tr><td class="k">Classe / effectif</td><td>${esc(c.nom)} / ${esc(c.effectif)}</td><td class="k">Date</td><td>…… / …… / ………</td></tr>
    <tr><td class="k">Unité / SA / séance</td><td colspan="3">${esc(f.unite || '')} — ${esc(f.intitule || '')} — SA ${esc(f.sa || '…')} / S${esc(f.seance || '…')}</td></tr></table>
    <h2 class="t">${txt(f.titre)}</h2><table>${plan}</table>${f.activite_preliminaire ? `<table>${T('Activité préliminaire', f.activite_preliminaire)}</table>` : ''}
-   <h2 class="t" style="font-size:1.1em">DÉROULEMENT DE LA SÉANCE</h2><table><tr style="background:${col};color:#fff"><th>Phases</th><th>Consignes (activités)</th><th>Résultats attendus</th></tr>${lignes}</table>
-   ${fin ? `<table>${fin}</table>` : ''}${f.je_retiens ? `<table>${T('Je retiens', f.je_retiens)}</table>` : ''}${f.mention ? `<div class="petit"><i>${txt(f.mention)}</i></div>` : ''}</div>`;
+   <h2 class="t" style="font-size:1.1em">DÉROULEMENT DE LA SÉANCE</h2><table class="deroul"><thead><tr style="background:${col};color:#fff"><th>Phases</th><th>Consignes (activités)</th><th>Résultats attendus</th></tr></thead><tbody>${lignes}</tbody></table>
+   ${fin ? `<table>${fin}</table>` : ''}${f.je_retiens ? `<table>${T('Je retiens', f.je_retiens)}</table>` : ''}${window.FIGURES_PED ? window.FIGURES_PED.bloc(f.titre) : ''}${f.mention ? `<div class="petit"><i>${txt(f.mention)}</i></div>` : ''}</div>`;
 }
 async function fiche(i, id) {
   const c = profil().classes[i], F = await charger(`data/fiches/${c.cours}.json`), f = F.find(x => x.id === id); if (!f) return introuvable();
