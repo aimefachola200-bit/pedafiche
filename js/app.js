@@ -33,7 +33,7 @@ function nav() {
   $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
-  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison']];
+  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison'], ['pexec', "Point d'exécution"]];
   return '<div class="onglets noprint">' + L.map(([k, t]) => `<a class="${actif === k ? 'on' : ''}" href="#/c/${i}${k ? '/' + k : ''}">${t}</a>`).join('') + '</div>';
 }
 const imprimer = (t = 'Imprimer / Enregistrer en PDF') => `<button class="btn noprint" onclick="window.print()">${t}</button>`;
@@ -290,6 +290,62 @@ async function conjugaison(i, params) {
 
 /* ----------------------------------------------------------------- routeur */
 function introuvable() { $('#app').innerHTML = '<h1>Page introuvable</h1><div class="carte"><a href="#/">Retour à l\'accueil</a></div>'; }
+/* ----------------------------------------------------------------- point d'exécution des programmes (v2.6) */
+const PEX_MATS = [['francais', 'Français (leçons)'], ['dictee', 'Dictée'], ['maths', 'Mathématiques'], ['es', 'Éducation sociale'], ['est', 'Éducation scientifique et technologique'], ['eps', 'Éducation physique et sportive'], ['ea', 'Éducation artistique']];
+async function pexec(i, params) {
+  const c = profil().classes[i], P = await charger('data/pexec.json'), D = P[c.cours];
+  if (!D) { $('#app').innerHTML = `<h1>Point d'exécution — ${esc(c.nom)}</h1>${classeNav(i, 'pexec')}<div class="carte">Le point d'exécution couvre le CI au CM2.</div>`; return; }
+  const MS = META.mois, ma = new Date().getMonth(), defM = ma >= 8 ? ma - 8 : ma <= 5 ? ma + 4 : 9;
+  const m = Math.min(Math.max(params.get('m') === null ? defM : Number(params.get('m')) || 0, 0), MS.length - 1);
+  const cle = `pex.${i}.${m}`, S = LS.lire(cle, { prevu: {}, exec: {}, obs: {}, bi: {}, comp: {}, seuil: {}, txt: {} });
+  const mats = PEX_MATS.filter(([k]) => D[k]);
+  const pv = k => (S.prevu[k] !== undefined && S.prevu[k] !== '' ? Number(S.prevu[k]) : D[k][m]);
+  const ex = k => (S.exec[k] === undefined || S.exec[k] === '' ? null : Number(S.exec[k]));
+  const reste = k => (ex(k) === null ? '' : Math.max(pv(k) - ex(k), 0));
+  const taux = k => (ex(k) === null || !pv(k) ? '' : Math.round(ex(k) * 100 / pv(k)) + ' %');
+  const insc = Number(c.effectif) || '';
+  const bi = S.bi || {}, ligneBilan = (k, l) => { const a = Number((S.comp || {})[k]) || 0, b = Number((S.seuil || {})[k]) || 0; return [l, a, b, a ? Math.round(b * 100 / a) + ' %' : '']; };
+  const dic = c.cours !== 'CI' && c.cours !== 'CP' ? ((await charger('data/dictees.json'))[c.cours] || []) : [];
+  const nd = D.dictee ? D.dictee[m] : 0, listeDic = dic.slice(0, nd).map(d => `n°${d.rang} ${d.titre}`).join(' ; ');
+  const entete = `<b>École :</b> ${esc(profil().ecole)} &nbsp; <b>Circonscription :</b> ${esc(profil().circ)} &nbsp; <b>Classe :</b> ${esc(c.nom)} (${c.cours}) &nbsp; <b>Effectif :</b> ${esc(c.effectif)} &nbsp; <b>Enseignant(e) :</b> ${esc(profil().nom)}`;
+  const exportHtml = () => {
+    const th = 'border:1px solid #444;padding:4px 6px;background:#e8eef5;text-align:center', td = 'border:1px solid #444;padding:4px 6px;text-align:center';
+    return `<h2 style="text-align:center">POINT D'EXÉCUTION DES PROGRAMMES ET BILAN DES ÉVALUATIONS</h2><p style="text-align:center"><b>Arrêté à fin ${esc(MS[m])} — Année scolaire ${esc(META.annee)}</b></p><p>${entete}</p>
+    <table style="border-collapse:collapse;width:100%"><tr><th style="${th}">Discipline</th><th style="${th}">Prévu (cumulé)</th><th style="${th}">Exécuté</th><th style="${th}">Reste</th><th style="${th}">Taux d'exécution</th><th style="${th}">Observations</th></tr>
+    ${mats.map(([k, l]) => `<tr><td style="${td};text-align:left">${l}</td><td style="${td}">${pv(k)}</td><td style="${td}">${ex(k) === null ? '' : ex(k)}</td><td style="${td}">${reste(k)}</td><td style="${td}">${taux(k)}</td><td style="${td};text-align:left">${esc((S.obs || {})[k] || '')}</td></tr>`).join('')}</table>
+    ${listeDic ? `<p style="font-size:.9em"><b>Dictées prévues à ce stade (${nd}) :</b> ${esc(listeDic)}</p>` : ''}
+    <h3>Bilan des évaluations</h3><p>Inscrits : G ${esc(bi.g || '')} — F ${esc(bi.f || '')} — T ${esc(insc || bi.t || '')} &nbsp; Seuil de réussite : ${esc(bi.s || '10/20')}</p>
+    <table style="border-collapse:collapse;width:100%"><tr><th style="${th}">Discipline</th><th style="${th}">Composés</th><th style="${th}">Ont atteint le seuil</th><th style="${th}">% de réussite</th></tr>
+    ${mats.map(([k, l]) => ligneBilan(k, l)).map(r => `<tr><td style="${td};text-align:left">${r[0]}</td><td style="${td}">${r[1] || ''}</td><td style="${td}">${r[2] || ''}</td><td style="${td}">${r[3]}</td></tr>`).join('')}</table>
+    ${[['pp', 'Points perfectibles'], ['re', 'Réactions de l\'enseignant(e)'], ['rm', 'Remédiations prévues']].map(([k, l]) => `<p><b>${l} :</b><br>${esc((S.txt || {})[k] || '').replace(/\n/g, '<br>') || '................................................................'}</p>`).join('')}
+    <table style="width:100%;margin-top:24px"><tr><td style="text-align:center">L'enseignant(e)</td><td style="text-align:center">Le Directeur / La Directrice</td><td style="text-align:center">Le Conseiller pédagogique</td></tr></table>`;
+  };
+  $('#app').innerHTML = `<h1>Point d'exécution — ${esc(c.nom)} (${c.cours})</h1>${classeNav(i, 'pexec')}
+   <div class="barre noprint">Arrêté à fin : <select id="pxm">${MS.map((n, j) => `<option value="${j}" ${j === m ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${dl()}${imprimer()}<button class="btn sec" id="pxr">Remettre le prévu automatique</button></div>
+   <p class="petit noprint">Le <b>prévu</b> est rempli automatiquement d'après la progression annuelle (cumul jusqu'à la fin du mois choisi) ; vous pouvez le modifier pour l'adapter à votre niveau. Renseignez l'<b>exécuté</b> : le reste et le taux se calculent seuls. Tout est enregistré sur cet appareil.</p>
+   <div class="carte"><p>${entete}</p><table><tr><th>Discipline</th><th>Prévu</th><th>Exécuté</th><th>Reste</th><th>Taux</th><th>Observations</th></tr>
+   ${mats.map(([k, l]) => `<tr data-k="${k}"><td>${l}</td><td><input type="number" min="0" class="pxp" size="4" style="width:5rem" value="${pv(k)}"></td><td><input type="number" min="0" class="pxe" style="width:5rem" value="${ex(k) === null ? '' : ex(k)}"></td><td class="pxr">${reste(k)}</td><td class="pxt">${taux(k)}</td><td><input class="pxo" style="width:100%" value="${esc((S.obs || {})[k] || '')}"></td></tr>`).join('')}</table>
+   ${listeDic ? `<p class="petit"><b>Dictées prévues à ce stade (${nd}) :</b> ${esc(listeDic)}</p>` : ''}</div>
+   <div class="carte"><h2>Bilan des évaluations</h2><p>Inscrits : G <input id="pbg" style="width:4rem" value="${esc(bi.g || '')}"> F <input id="pbf" style="width:4rem" value="${esc(bi.f || '')}"> T <b>${esc(insc)}</b> &nbsp; Seuil de réussite : <input id="pbs" style="width:5rem" value="${esc(bi.s || '10/20')}"></p>
+   <table><tr><th>Discipline</th><th>Composés</th><th>Ont atteint le seuil</th><th>% de réussite</th></tr>
+   ${mats.map(([k, l]) => `<tr data-k="${k}"><td>${l}</td><td><input type="number" min="0" class="pbc" style="width:5rem" value="${(S.comp || {})[k] || ''}"></td><td><input type="number" min="0" class="pbs" style="width:5rem" value="${(S.seuil || {})[k] || ''}"></td><td class="pbt">${ligneBilan(k, l)[3]}</td></tr>`).join('')}</table>
+   ${[['pp', 'Points perfectibles'], ['re', 'Réactions de l\'enseignant(e)'], ['rm', 'Remédiations prévues']].map(([k, l]) => `<p><b>${l}</b><textarea class="pxx" data-t="${k}" rows="3">${esc((S.txt || {})[k] || '')}</textarea></p>`).join('')}</div>`;
+  const sauve = () => LS.ecrire(cle, S), maj = tr => { const k = tr.dataset.k; if (tr.querySelector('.pxr')) { tr.querySelector('.pxr').textContent = reste(k); tr.querySelector('.pxt').textContent = taux(k); } if (tr.querySelector('.pbt')) tr.querySelector('.pbt').textContent = ligneBilan(k, '')[3]; };
+  document.querySelectorAll('tr[data-k]').forEach(tr => {
+    const k = tr.dataset.k;
+    tr.querySelectorAll('input').forEach(inp => inp.oninput = () => {
+      if (inp.classList.contains('pxp')) S.prevu[k] = inp.value; else if (inp.classList.contains('pxe')) S.exec[k] = inp.value; else if (inp.classList.contains('pxo')) S.obs[k] = inp.value; else if (inp.classList.contains('pbc')) S.comp[k] = inp.value; else if (inp.classList.contains('pbs')) S.seuil[k] = inp.value;
+      sauve(); document.querySelectorAll(`tr[data-k="${k}"]`).forEach(maj);
+    });
+  });
+  document.querySelectorAll('.pxx').forEach(t => t.oninput = () => { S.txt[t.dataset.t] = t.value; sauve(); });
+  [['pbg', 'g'], ['pbf', 'f'], ['pbs', 's']].forEach(([id, k]) => $('#' + id).oninput = e => { S.bi = S.bi || {}; S.bi[k] = e.target.value; sauve(); });
+  $('#pxm').onchange = () => location.hash = `#/c/${i}/pexec?m=${$('#pxm').value}`;
+  $('#pxr').onclick = () => { S.prevu = {}; sauve(); route(); };
+  lierDl(`Point d'exécution ${c.nom} fin ${MS[m]}`, exportHtml);
+  filigrane();
+}
+
 async function route() {
   paysage(false); window.scrollTo(0, 0);
   const [chemin, qs] = (location.hash.slice(1) || '/').split('?'), params = new URLSearchParams(qs || ''), seg = chemin.split('/').filter(Boolean);
@@ -314,6 +370,7 @@ async function route() {
       if (a === 'calcul') return await calcul(i, params);
       if (a === 'dictees') return await dictees(i, params);
       if (a === 'conjugaison') return await conjugaison(i, params);
+      if (a === 'pexec') return await pexec(i, params);
     }
     introuvable();
   } catch (e) { $('#app').innerHTML = `<h1>Erreur de chargement</h1><div class="carte">Les données de cette page ne sont pas disponibles hors ligne pour l'instant. Reconnectez-vous une fois, puis réessayez.<br><span class="petit">${esc(e.message)}</span></div>`; }
