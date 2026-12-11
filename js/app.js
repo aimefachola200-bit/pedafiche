@@ -45,24 +45,66 @@ const lierDl = (titre, html) => { const b = $('#dlbtn'); if (b) b.onclick = () =
 function accueil() {
   const p = profil();
   if (!p.classes.length) return profilPage(true);
-  $('#app').innerHTML = `<h1>Mes classes</h1><div class="grille">${p.classes.map((c, i) => `<div class="carte"><h2>${esc(c.nom)} — ${esc(META.lib_cours[c.cours])}</h2>
+  $('#app').innerHTML = `<h1>${p.photo ? `<img src="${p.photo}" alt="" style="width:44px;height:55px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">` : ''}Mes classes</h1><div class="grille">${p.classes.map((c, i) => `<div class="carte"><h2>${esc(c.nom)} — ${esc(META.lib_cours[c.cours])}</h2>
     <div class="petit">${esc(c.ecole || p.ecole)} · effectif ${esc(c.effectif || '…')}</div><div class="barre"><a class="btn" href="#/c/${i}">Ouvrir</a></div></div>`).join('')}</div>
     <div class="barre"><a class="btn sec" href="#/profil">Modifier mon profil et mes classes</a></div>
     <p class="petit">Application hors ligne : vos réglages et votre suivi restent sur cet appareil. Le nom saisi dans « Mon profil » s'imprime en filigrane sur chaque document.</p>`;
 }
+/* ---- v2.6.2 : photo d'identité de l'enseignant(e) (caméra ou fichier), enregistrée sur l'appareil ---- */
+const photoReduite = (src, w, h) => new Promise(ok => {
+  const k = Math.min(1, 360 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.8));
+});
+const photoDepuisFichier = f => new Promise(ok => {
+  const u = URL.createObjectURL(f), im = new Image();
+  im.onload = async () => { const d = await photoReduite(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(u); ok(d); };
+  im.onerror = () => { URL.revokeObjectURL(u); ok(''); }; im.src = u;
+});
+function ouvrirCamera(onPhoto) {
+  let flux = null, face = 'user';
+  const fond = document.createElement('div'); fond.className = 'noprint'; fond.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px';
+  fond.innerHTML = '<video autoplay playsinline muted style="max-width:100%;max-height:65vh;border-radius:10px;background:#000"></video><div class="petit" style="color:#fff" id="camMsg">Démarrage de la caméra…</div><div class="barre"><button type="button" class="btn" id="camSnap">Prendre la photo</button> <button type="button" class="btn sec" id="camFlip">Avant ⇄ Arrière</button> <button type="button" class="btn sec" id="camFin">Fermer</button></div>';
+  document.body.appendChild(fond);
+  const v = fond.querySelector('video'), msg = fond.querySelector('#camMsg');
+  const stop = () => { if (flux) { flux.getTracks().forEach(t => t.stop()); flux = null; } };
+  const fermer = () => { stop(); fond.remove(); };
+  async function demarrer() {
+    stop();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'Caméra indisponible ici : utilisez « Fichier ».'; return; }
+    try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face } }, audio: false }); v.srcObject = flux; v.style.transform = face === 'user' ? 'scaleX(-1)' : ''; msg.textContent = face === 'user' ? 'Caméra avant' : 'Caméra arrière'; }
+    catch (e) { msg.textContent = e && e.name === 'NotAllowedError' ? 'Accès à la caméra refusé : autorisez-le dans les réglages du navigateur.' : 'Caméra introuvable : utilisez « Fichier ».'; }
+  }
+  fond.querySelector('#camSnap').onclick = async () => {
+    if (!flux || !v.videoWidth) { msg.textContent = "La caméra n'est pas prête."; return; }
+    const k = Math.min(1, 360 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    const g = c.getContext('2d'); if (face === 'user') { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(v, 0, 0, c.width, c.height);
+    onPhoto(c.toDataURL('image/jpeg', 0.8)); fermer();
+  };
+  fond.querySelector('#camFlip').onclick = () => { face = face === 'user' ? 'environment' : 'user'; demarrer(); };
+  fond.querySelector('#camFin').onclick = fermer;
+  demarrer();
+}
 function profilPage(premier) {
-  const p = profil();
+  const p = profil(); let photo = p.photo || '';
   const ligne = (c, i) => `<tr><td><input name="cn${i}" value="${esc(c.nom)}" placeholder="CM2 A"></td><td><select name="cc${i}">${META.cours.map(k => `<option value="${k}" ${c.cours === k ? 'selected' : ''}>${esc(META.lib_cours[k])}</option>`).join('')}</select></td><td><input name="ce${i}" value="${esc(c.effectif)}" size="4"></td></tr>`;
   const cl = [...p.classes, { nom: '', cours: 'CM2', effectif: '' }];
   $('#app').innerHTML = `<h1>${premier ? 'Bienvenue — créez votre profil' : 'Mon profil'}</h1><form id="f" class="carte">
+   <div class="barre" style="align-items:center"><div id="phCadre" style="width:96px;height:120px;border:1px solid var(--bord);border-radius:8px;background:#f2f4f7;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:.75em;text-align:center;color:#667085">Pas de photo</div>
+    <div><b>Photo d'identité</b><br><button type="button" class="btn" id="phCam">Caméra</button> <button type="button" class="btn sec" id="phFic">Fichier</button> <button type="button" class="btn sec" id="phDel">Retirer</button><input type="file" accept="image/*" id="phIn" style="display:none"><div class="petit">Enregistrée sur cet appareil seulement.</div></div></div>
    <p>Nom et prénoms de l'enseignant(e) (imprimé en filigrane) :<br><input name="nom" value="${esc(p.nom)}" size="40" placeholder="Prénom NOM"></p>
    <p>École : <input name="ecole" value="${esc(p.ecole)}" size="30"> Circonscription scolaire : <input name="circ" value="${esc(p.circ)}" size="24"></p>
    <table><tr><th>Classe</th><th>Cours</th><th>Effectif</th></tr>${cl.map(ligne).join('')}</table>
    <p class="petit">Une ligne vide est ajoutée à chaque enregistrement pour une autre classe.</p><button class="btn">Enregistrer</button></form>`;
+  const phMaj = () => { $('#phCadre').innerHTML = photo ? `<img src="${photo}" alt="Photo" style="width:100%;height:100%;object-fit:cover">` : 'Pas de photo'; };
+  phMaj();
+  $('#phCam').onclick = () => ouvrirCamera(d => { photo = d; phMaj(); });
+  $('#phFic').onclick = () => $('#phIn').click();
+  $('#phIn').onchange = async e => { const f = e.target.files[0]; if (f) { const d = await photoDepuisFichier(f); if (d) { photo = d; phMaj(); } } e.target.value = ''; };
+  $('#phDel').onclick = () => { photo = ''; phMaj(); };
   $('#f').onsubmit = e => {
     e.preventDefault(); const d = new FormData(e.target), classes = [];
     for (let i = 0; i < cl.length; i++) if ((d.get('cn' + i) || '').trim()) classes.push({ nom: d.get('cn' + i).trim(), cours: d.get('cc' + i), effectif: d.get('ce' + i) });
-    LS.ecrire('profil', { nom: d.get('nom').trim(), ecole: d.get('ecole').trim(), circ: d.get('circ').trim(), classes }); filigrane(); location.hash = '#/';
+    LS.ecrire('profil', { nom: d.get('nom').trim(), ecole: d.get('ecole').trim(), circ: d.get('circ').trim(), classes, photo }); filigrane(); location.hash = '#/';
     if (location.hash === '#/') accueil();
   };
 }
