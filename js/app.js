@@ -29,7 +29,7 @@ function ajuster() {   // réduit la police jusqu'à ce que chaque feuille tienn
 window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
 
 function nav() {
-  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/profil">Mon profil</a>';
+  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
   $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
