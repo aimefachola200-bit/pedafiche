@@ -157,7 +157,7 @@ function fichePages(f, c) {
   const ban = (t, d) => `<div class="bandeau" style="background:${col}"><span>${txt(t)}</span><span>${txt(d)}</span></div>`;
   const lignes = (f.deroulement || []).map(r => `<tr><td style="width:19%"><b>${txt(String(r[0] || '').replace(/\*\*/g, ''))}</b></td><td style="width:58%">${txt(r[1])}</td><td style="width:23%"><i>${txt(r[2])}</i></td></tr>`).join('');
   const fin = [['Évaluation', f.evaluation], ['Projection', f.projection]].filter(x => x[1]).map(([a, v]) => T(a, v)).join('');
-  return `<div class="feuille fit">${ban(`${META.lib_mat[f.matiere]}${f.sous_matiere ? ' — ' + f.sous_matiere : ''}`, `${f.cours} · ${f.duree || ''}`)}
+  return `<div class="feuille flux">${ban(`${META.lib_mat[f.matiere]}${f.sous_matiere ? ' — ' + f.sous_matiere : ''}`, `${f.cours} · ${f.duree || ''}`)}
    <table style="margin-top:4px"><tr><td class="k">Enseignant(e)</td><td>${esc(p.nom)}</td><td class="k">École</td><td>${esc(c.ecole || p.ecole)}</td></tr>
    <tr><td class="k">Circonscription</td><td>${esc(p.circ)}</td><td class="k">Année</td><td>${esc(META.annee)}</td></tr>
    <tr><td class="k">Classe / effectif</td><td>${esc(c.nom)} / ${esc(c.effectif)}</td><td class="k">Date</td><td>…… / …… / ………</td></tr>
