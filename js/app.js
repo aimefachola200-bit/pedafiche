@@ -123,7 +123,7 @@ async function semaine(i, params) {
   $('#app').innerHTML = `<h1>${esc(c.nom)} — ${esc(META.lib_cours[c.cours])}</h1>${classeNav(i, '')}
    <div class="barre"><b>Semaine du ${fmt(ref)}</b> ${S.trimestre ? '· ' + esc(S.trimestre) : ''} ${lien(cles[k - 1])} ${lien(cles[k + 1])} <a class="btn sec" href="#/c/${i}">Aujourd'hui</a>
    ${Object.keys(S.sugg).length ? `<a class="btn" href="#/c/${i}/classeur?s=${ref}">Classeur de la semaine (impression)</a>` : ''}</div>
-   <div class="sem">${jours}</div><h2>Fiches à préparer cette semaine</h2>${sug || '<div class="carte">Aucune fiche prévue cette semaine.</div>'}`;
+   <div class="sem">${jours}</div><h2>Fiches à préparer cette semaine</h2>${sug || '<div class="carte">' + (S.jours.every(j => !j.classe) ? 'Semaine de congé ou de vacances : pas de classe.' : 'Période de révision, d’intégration ou d’évaluation : pas de nouvelle fiche prévue (voir l’onglet Fiches pour en choisir).') + '</div>'}`;
 }
 async function classeur(i, params) {
   const c = profil().classes[i], D = await charger(`data/semaine/${c.cours}.json`), F = await charger(`data/fiches/${c.cours}.json`);

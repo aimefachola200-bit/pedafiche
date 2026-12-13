@@ -1,4 +1,4 @@
-const BUILD = 'v2.6.3';
+const BUILD = 'v2.6.4';
 const CACHE = 'pedafiche-' + BUILD;
 const BASE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/doc-export.js', 'js/figures.js', 'js/oeil-mdp.js', 'manifest.webmanifest', 'data/meta.json', 'data/calendrier.json', 'data/calcul.json', 'data/dictees.json', 'data/pexec.json', 'data/conjugaison.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png', 'icons/apple-touch-icon.png', 'docs/examens_professionnels_methodes.pdf'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
