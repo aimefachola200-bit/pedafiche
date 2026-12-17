@@ -53,7 +53,7 @@ function accueil() {
 /* ---- v2.6.2 : photo d'identité de l'enseignant(e) (caméra ou fichier), enregistrée sur l'appareil ---- */
 const photoReduite = (src, w, h) => new Promise(ok => {
   const k = Math.min(1, 360 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.8));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); if (window.FondPhoto) FondPhoto.appliquer(c); ok(c.toDataURL('image/jpeg', 0.8));
 });
 const photoDepuisFichier = f => new Promise(ok => {
   const u = URL.createObjectURL(f), im = new Image();
@@ -78,6 +78,7 @@ function ouvrirCamera(onPhoto) {
     if (!flux || !v.videoWidth) { msg.textContent = "La caméra n'est pas prête."; return; }
     const k = Math.min(1, 360 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
     const g = c.getContext('2d'); if (face === 'user') { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(v, 0, 0, c.width, c.height);
+    if (window.FondPhoto) FondPhoto.appliquer(c);
     onPhoto(c.toDataURL('image/jpeg', 0.8)); fermer();
   };
   fond.querySelector('#camFlip').onclick = () => { face = face === 'user' ? 'environment' : 'user'; demarrer(); };
@@ -90,7 +91,7 @@ function profilPage(premier) {
   const cl = [...p.classes, { nom: '', cours: 'CM2', effectif: '' }];
   $('#app').innerHTML = `<h1>${premier ? 'Bienvenue — créez votre profil' : 'Mon profil'}</h1><form id="f" class="carte">
    <div class="barre" style="align-items:center"><div id="phCadre" style="width:96px;height:120px;border:1px solid var(--bord);border-radius:8px;background:#f2f4f7;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:.75em;text-align:center;color:#667085">Pas de photo</div>
-    <div><b>Photo d'identité</b><br><button type="button" class="btn" id="phCam">Caméra</button> <button type="button" class="btn sec" id="phFic">Fichier</button> <button type="button" class="btn sec" id="phDel">Retirer</button><input type="file" accept="image/*" id="phIn" style="display:none"><div class="petit">Enregistrée sur cet appareil seulement.</div></div></div>
+    <div><b>Photo d'identité</b><br><button type="button" class="btn" id="phCam">Caméra</button> <button type="button" class="btn sec" id="phFic">Fichier</button> <button type="button" class="btn sec" id="phDel">Retirer</button> ${window.FondPhoto ? FondPhoto.select() : ''}<input type="file" accept="image/*" id="phIn" style="display:none"><div class="petit">Enregistrée sur cet appareil seulement.</div></div></div>
    <p>Nom et prénoms de l'enseignant(e) (imprimé en filigrane) :<br><input name="nom" value="${esc(p.nom)}" size="40" placeholder="Prénom NOM"></p>
    <p>École : <input name="ecole" value="${esc(p.ecole)}" size="30"> Circonscription scolaire : <input name="circ" value="${esc(p.circ)}" size="24"></p>
    <table><tr><th>Classe</th><th>Cours</th><th>Effectif</th></tr>${cl.map(ligne).join('')}</table>
