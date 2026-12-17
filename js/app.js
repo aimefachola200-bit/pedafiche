@@ -29,7 +29,7 @@ function ajuster() {   // réduit la police jusqu'à ce que chaque feuille tienn
 window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
 
 function nav() {
-  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
+  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/secondaire">Secondaire (épreuves)</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
   $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
@@ -396,6 +396,7 @@ async function route() {
   try {
     if (!seg.length) return accueil();
     if (seg[0] === 'profil') return profilPage(false);
+    if (seg[0] === 'secondaire') return await window.PFSec.page($('#app'), seg, params);
     if (seg[0] === 'calendrier') return await calendrier();
     if (seg[0] === 'c') {
       const i = Number(seg[1]); if (!p.classes[i]) return introuvable();
