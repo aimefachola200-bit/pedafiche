@@ -6,6 +6,15 @@
   const sa = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const cache = {};
   const charger = nom => cache[nom] || (cache[nom] = fetch(BASE + nom).then(r => { if (!r.ok) throw new Error(nom); return r.json(); }).catch(e => { delete cache[nom]; throw e; }));
+  const normFig = s => String(s || '').normalize('NFKC').replace(/\s+/g, ' ');
+  function figuresDe(e) {
+    return charger('figures.json').then(L => {
+      const t = normFig(e.texte), v = [];
+      L.forEach(r => { if (r.n === e.niveau && r.f.every(x => t.indexOf(normFig(x)) >= 0)) r.i.forEach(i => v.push('<figure style="margin:8px 12px 8px 0;display:inline-block;max-width:100%"><img src="' + BASE + 'figures/' + encodeURIComponent(i) + '" alt="' + esc(r.l || 'Figure') + '" style="max-width:100%;max-height:340px;background:#fff;border:1px solid #D0D5DD;border-radius:6px"></figure>')); });
+      return v.length ? '<div class="carte">' + v.join('') + '</div>' : '';
+    }).catch(() => '');
+  }
+
   const qs = o => { const p = Object.keys(o).filter(k => o[k] !== '' && o[k] != null).map(k => k + '=' + encodeURIComponent(o[k])); return p.length ? '?' + p.join('&') : ''; };
 
   function accueil(app) {
@@ -45,6 +54,8 @@
       + '<button class="btn noprint" onclick="window.print()">Imprimer / Enregistrer en PDF</button></div>'
       + '<p class="petit">' + esc([e.type, e.serie ? 's\u00e9rie ' + e.serie : '', e.periode, e.duree].filter(Boolean).join(' \u00b7 ')) + '</p>'
       + '<div class="carte" style="white-space:pre-wrap;line-height:1.5">' + esc(e.texte) + '</div>';
+    /* v3011 : figures de l'epreuve (dessinees ou copiees du sujet d'origine) */
+    figuresDe(e).then(h => { const z = app.querySelector('.carte'); if (h && z) z.insertAdjacentHTML('beforebegin', h); });
   }
 
   async function page(app, seg, params) {
