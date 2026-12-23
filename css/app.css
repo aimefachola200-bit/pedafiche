@@ -64,3 +64,5 @@ input,select,textarea{font:inherit;padding:.35rem;border:1px solid #b9c4b9;borde
  .feuille.flux table.deroul tr{page-break-inside:auto;break-inside:auto}
  .feuille.flux table.deroul td{vertical-align:top}
 }
+
+.seulprint{display:none}@media print{.seulprint{display:block}}

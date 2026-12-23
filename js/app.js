@@ -29,11 +29,11 @@ function ajuster() {   // réduit la police jusqu'à ce que chaque feuille tienn
 window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
 
 function nav() {
-  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/secondaire">Secondaire (épreuves)</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
+  $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/secondaire">Secondaire (épreuves)</a><a href="#/documents">Mes documents</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
   $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
-  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison'], ['pexec', "Point d'exécution"]];
+  const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['planmois', 'Planning mensuel'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison'], ['pexec', "Point d'exécution"]];
   return '<div class="onglets noprint">' + L.map(([k, t]) => `<a class="${actif === k ? 'on' : ''}" href="#/c/${i}${k ? '/' + k : ''}">${t}</a>`).join('') + '</div>';
 }
 const imprimer = (t = 'Imprimer / Enregistrer en PDF') => `<button class="btn noprint" onclick="window.print()">${t}</button>`;
@@ -389,6 +389,84 @@ async function pexec(i, params) {
   filigrane();
 }
 
+/* ----------------------------------------------------------------- planning mensuel (calendrier scolaire + planification annuelle) */
+async function planmois(i, params) {
+  const c = profil().classes[i];
+  if (c.cours === 'MAT') { $('#app').innerHTML = `<h1>Planning mensuel</h1>${classeNav(i, 'planmois')}<div class="carte">La planification officielle couvre le CI au CM2.</div>`; return; }
+  const [P, D, K] = await Promise.all([charger(`data/prog/${c.cours}.json`), charger(`data/semaine/${c.cours}.json`), charger('data/calendrier.json')]);
+  const MS = META.mois, NUM = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6], ma = new Date().getMonth(), defM = ma >= 8 ? ma - 8 : ma <= 5 ? ma + 4 : 9;
+  const m = Math.min(Math.max(params.get('m') === null ? defM : Number(params.get('m')) || 0, 0), MS.length - 1);
+  const [a1, a2] = String(META.annee).split('-').map(Number), mn = NUM[m], an = mn >= 9 ? a1 : a2, pref = an + '-' + String(mn).padStart(2, '0');
+  const ligne = P.find(l => l.mois === MS[m]), cle = `pm.${i}.${m}`, S = LS.lire(cle, { txt: {} });
+  const gr = K.grilles.find(g => g[0] === an && g[1] === mn), cases = gr ? gr[2].flat().filter(Boolean) : [];
+  const nbClasse = cases.filter(x => x.type === 'classe').length;
+  // semaines du mois (lundis de data/semaine) ; jours hors classe avec leur motif
+  const sem = Object.keys(D.semaines).sort().map(k => ({ k, S: D.semaines[k] })).filter(x => x.S.jours.some(j => j.date.startsWith(pref)));
+  const motifs = []; sem.forEach(x => x.S.jours.forEach(j => { if (j.date.startsWith(pref) && !j.classe && j.evts.length) motifs.push(`${jourLib(j.date)} : ${j.evts.join(', ')}`); }));
+  const cols = META.plan_cols, texte = k => (S.txt[k] !== undefined && S.txt[k] !== '' ? S.txt[k] : (ligne && ligne.matieres[k] ? ligne.matieres[k].texte : ''));
+  const f = fait(), fs = ligne ? Object.fromEntries(cols.map(k => [k, ligne.matieres[k] ? ligne.matieres[k].fiches || [] : []])) : {};
+  const semHtml = x => {
+    const jc = x.S.jours.filter(j => j.date.startsWith(pref) && j.classe).length, tot = x.S.jours.filter(j => j.date.startsWith(pref)).length;
+    const l = Object.entries(x.S.sugg).map(([mat, L]) => `<li><b>${esc(META.lib_mat[mat] || mat)}</b> : ${L.slice(0, 6).map(y => `<a class="${f[y.id] ? 'fait' : ''}" href="#/c/${i}/fiche/${y.id}">${esc(y.titre)}</a>`).join(' · ')}${L.length > 6 ? ` … (${L.length})` : ''}</li>`).join('');
+    return `<div class="carte"><b><a href="#/c/${i}?s=${x.k}">Semaine du ${fmt(x.k)}</a></b> <span class="petit">· ${jc} jour(s) de classe sur ${tot}${x.S.trimestre ? ' · ' + esc(x.S.trimestre) : ''}</span>${jc ? (l ? `<ul>${l}</ul>` : '<div class="petit">Période de révision, d’intégration ou d’évaluation : pas de nouvelle fiche prévue.</div>') : '<div class="petit">Aucune classe cette semaine (congé, vacances ou jour férié).</div>'}</div>`;
+  };
+  const exportHtml = () => `<h1>Planning mensuel — ${esc(c.nom)} — ${MS[m]} ${an}</h1><p>${esc(profil().nom)} · ${esc(c.ecole || profil().ecole)} · ${esc(profil().circ)} · année ${esc(META.annee)}</p>
+   <p><b>${nbClasse} jour(s) de classe</b> d'après le calendrier scolaire.${motifs.length ? ' Hors classe : ' + esc(motifs.join(' ; ')) + '.' : ''}</p>
+   <table border="1" cellpadding="4"><tr><th>Matière (planification annuelle)</th><th>Contenu du mois</th></tr>${cols.filter(k => texte(k)).map(k => `<tr><td><b>${esc(META.lib_mat[k] || k)}</b></td><td>${txt(texte(k))}</td></tr>`).join('')}</table>
+   ${sem.map(x => { const jc = x.S.jours.filter(j => j.date.startsWith(pref) && j.classe).length; return `<h3>Semaine du ${fmt(x.k)} — ${jc} jour(s) de classe</h3>` + (jc ? `<ul>${Object.entries(x.S.sugg).map(([mat, L]) => `<li><b>${esc(META.lib_mat[mat] || mat)}</b> : ${L.slice(0, 6).map(y => esc(y.titre)).join(' ; ')}</li>`).join('')}</ul>` : '<p>Aucune classe.</p>'); }).join('')}`;
+  $('#app').innerHTML = `<h1>Planning mensuel — ${esc(c.nom)}</h1>${classeNav(i, 'planmois')}
+   <div class="barre noprint"><select id="pmm">${MS.map((x, k) => `<option value="${k}" ${k === m ? 'selected' : ''}>${x} ${NUM[k] >= 9 ? a1 : a2}</option>`).join('')}</select>${imprimer()}${dl()}<button class="btn sec" id="pmr">Rétablir la planification officielle</button></div>
+   <div class="carte"><b>${MS[m]} ${an}</b> · ${nbClasse} jour(s) de classe d’après le calendrier scolaire · ${sem.length} semaine(s)${motifs.length ? `<div class="petit">Hors classe : ${motifs.map(esc).join(' ; ')}</div>` : ''}</div>
+   <p class="petit noprint">Le contenu du mois vient de la planification annuelle officielle ; adaptez-le à votre progression (modifications enregistrées sur cet appareil). Les semaines suivent le calendrier : jours fériés, congés et vacances sont exclus.</p>
+   <table><tr><th style="width:22%">Matière (planification annuelle)</th><th>Contenu du mois</th></tr>${cols.map(k => `<tr><td class="c0">${esc(META.lib_mat[k] || k)}</td><td><textarea class="pmx noprint" data-k="${k}" rows="3">${esc(texte(k))}</textarea><div class="seulprint">${txt(texte(k))}</div>${(fs[k] || []).length ? `<div class="petit">${fs[k].length} fiche(s) liée(s) dans l’onglet Fiches</div>` : ''}</td></tr>`).join('')}</table>
+   <h2>Semaine par semaine</h2>${sem.map(semHtml).join('') || '<div class="carte">Aucune semaine de classe ce mois-ci.</div>'}`;
+  document.querySelectorAll('.pmx').forEach(t => t.oninput = () => { S.txt[t.dataset.k] = t.value; LS.ecrire(cle, S); });
+  $('#pmm').onchange = () => location.hash = `#/c/${i}/planmois?m=${$('#pmm').value}`;
+  $('#pmr').onclick = () => { LS.ecrire(cle, { txt: {} }); route(); };
+  lierDl(`Planning mensuel ${c.nom} ${MS[m]}`, exportHtml); filigrane();
+}
+
+/* ----------------------------------------------------------------- mes documents : sauvegarde, export et import */
+const cleSauvegarde = k => /^pf\.[A-Za-z0-9._-]{1,60}$/.test(k);
+function documents(msg) {
+  const cles = Object.keys(localStorage).filter(cleSauvegarde).sort(), p = profil(), f = fait();
+  const nb = pre => cles.filter(k => k.startsWith('pf.' + pre)).length;
+  $('#app').innerHTML = `<h1>Mes documents : sauvegarde, export et import</h1>
+   ${msg ? `<div class="flash ${msg[0]}">${esc(msg[1])}</div>` : ''}
+   <div class="carte"><h2>Contenu de cet appareil</h2><p>${p.classes.length} classe(s) · ${Object.keys(f).length} séance(s) réalisée(s) · ${nb('pex.')} point(s) d’exécution · ${nb('pm.')} planning(s) mensuel(s) modifié(s).</p>
+    <p class="petit">Tout est enregistré sur cet appareil. Exportez régulièrement un fichier de sauvegarde, ou utilisez-le pour passer vos documents sur un autre téléphone ou ordinateur.</p>
+    <div class="barre"><button class="btn" id="dex">Exporter mes documents (fichier .pedafiche)</button><button class="btn sec" id="djo">Journal des séances réalisées (PDF / Word)</button></div></div>
+   <div class="carte"><h2>Importer un fichier</h2><div class="barre"><input type="file" id="dfi" accept=".pedafiche,.json,application/json">
+    <select id="dmo"><option value="fusion">Fusionner avec ce que j’ai déjà</option><option value="remplace">Remplacer tout (les données actuelles sont écrasées)</option></select><button class="btn" id="dim">Importer</button></div>
+    <p class="petit">Fusion : les séances réalisées des deux appareils sont réunies ; votre profil actuel est conservé s’il existe.</p></div>`;
+  $('#dex').onclick = () => {
+    const d = {}; cles.forEach(k => { try { d[k] = JSON.parse(localStorage.getItem(k)); } catch { } });
+    const blob = new Blob([JSON.stringify({ format: 'pedafiche-sauvegarde-1', annee: META.annee, cree: iso(new Date()), donnees: d })], { type: 'application/json' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `pedafiche-${iso(new Date())}.pedafiche`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+  $('#dim').onclick = async () => {
+    const fi = $('#dfi').files[0]; if (!fi) return documents(['erreur', 'Choisissez d’abord un fichier .pedafiche.']);
+    if (fi.size > 4000000) return documents(['erreur', 'Fichier trop volumineux.']);
+    let o; try { o = JSON.parse(await fi.text()); } catch { return documents(['erreur', 'Ce fichier est illisible.']); }
+    if (!o || o.format !== 'pedafiche-sauvegarde-1' || !o.donnees || typeof o.donnees !== 'object') return documents(['erreur', 'Ce n’est pas un fichier de sauvegarde PédaFiche.']);
+    const ks = Object.keys(o.donnees).filter(cleSauvegarde), remplace = $('#dmo').value === 'remplace';
+    if (!ks.length) return documents(['erreur', 'Le fichier ne contient aucune donnée.']);
+    if (remplace) cles.forEach(k => localStorage.removeItem(k));
+    ks.forEach(k => {
+      const nouv = o.donnees[k], ancien = LS.lire(k.slice(3), undefined), obj = x => x && typeof x === 'object' && !Array.isArray(x);
+      let v = nouv;
+      if (!remplace && ancien !== undefined) { if (k === 'pf.profil') v = (ancien.nom || (ancien.classes || []).length) ? ancien : nouv; else if (obj(ancien) && obj(nouv)) v = { ...ancien, ...nouv }; }
+      LS.ecrire(k.slice(3), v);
+    });
+    documents(['ok', `${ks.length} élément(s) importé(s) (${remplace ? 'remplacement' : 'fusion'}).`]);
+  };
+  $('#djo').onclick = async () => {
+    const lignes = []; for (const [k, c] of p.classes.entries()) { try { const F = await charger(`data/fiches/${c.cours}.json`); F.forEach(x => { if (f[x.id]) lignes.push([f[x.id].date, c.nom, META.lib_mat[x.matiere] || x.matiere, x.titre, f[x.id].obs || '']); }); } catch { } }
+    lignes.sort((a, b) => a[0] < b[0] ? -1 : 1);
+    telecharger('Journal des séances', `<h1>Journal des séances réalisées</h1><p>${esc(p.nom)} · ${esc(p.ecole)} · ${esc(p.circ)} · ${esc(META.annee)}</p><table border="1" cellpadding="4"><tr><th>Date</th><th>Classe</th><th>Matière</th><th>Fiche</th><th>Observation</th></tr>${lignes.map(l => `<tr><td>${fmt(l[0])}</td><td>${esc(l[1])}</td><td>${esc(l[2])}</td><td>${esc(l[3])}</td><td>${esc(l[4])}</td></tr>`).join('') || '<tr><td colspan="5">Aucune séance réalisée.</td></tr>'}</table>`);
+  };
+}
+
 async function route() {
   paysage(false); window.scrollTo(0, 0);
   const [chemin, qs] = (location.hash.slice(1) || '/').split('?'), params = new URLSearchParams(qs || ''), seg = chemin.split('/').filter(Boolean);
@@ -398,6 +476,7 @@ async function route() {
     if (seg[0] === 'profil') return profilPage(false);
     if (seg[0] === 'secondaire') return await window.PFSec.page($('#app'), seg, params);
     if (seg[0] === 'calendrier') return await calendrier();
+    if (seg[0] === 'documents') return documents();
     if (seg[0] === 'c') {
       const i = Number(seg[1]); if (!p.classes[i]) return introuvable();
       const [, , a, b, c2, d] = seg;
@@ -408,6 +487,7 @@ async function route() {
       if (a === 'resumes') return await resumes(i, params);
       if (a === 'resume') return await resume(i, b, params);
       if (a === 'prog') return await prog(i);
+      if (a === 'planmois') return await planmois(i, params);
       if (a === 'edt') return await edtPage(i);
       if (a === 'eval') return await evals(i, params);
       if (a === 'epreuve') return await epreuve(i, b, c2, d);
