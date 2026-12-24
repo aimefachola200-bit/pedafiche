@@ -1,7 +1,7 @@
 /* PedaFiche Benin : epreuves du secondaire (banque par classe, chargee a la demande, liste par pages de 100). */
 (function () {
   const BASE = 'data/secondaire/', PAR = 100;
-  const CLASSES = [['6e', '6e', 380], ['5e', '5e', 512], ['4e', '4e', 828], ['3e', '3e', 917], ['2nde', '2nde', 535], ['1ere', '1\u00e8re', 646], ['Tle', 'Terminale', 525]];
+  const CLASSES = [['6e', '6e', 374], ['5e', '5e', 495], ['4e', '4e', 797], ['3e', '3e', 889], ['2nde', '2nde', 535], ['1ere', '1\u00e8re', 646], ['Tle', 'Terminale', 525]];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const sa = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const cache = {};
