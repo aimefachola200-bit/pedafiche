@@ -30,7 +30,7 @@ window.addEventListener('beforeprint', () => { filigrane(); ajuster(); });
 
 function nav() {
   $('#nav').innerHTML = '<a href="#/">Mes classes</a><a href="#/calendrier">Calendrier scolaire</a><a href="#/secondaire">Secondaire (épreuves)</a><a href="#/documents">Mes documents</a><a href="#/profil">Mon profil</a><a href="docs/examens_professionnels_methodes.pdf" target="_blank" rel="noopener">Examens professionnels (PDF)</a>';
-  $('#pied').textContent = `Conception : ${META.concepteur}${META.tel ? ' — ' + META.tel : ''} · Année scolaire ${META.annee}`;
+  $('#pied').textContent = `Année scolaire ${META.annee}`;
 }
 function classeNav(i, actif) {
   const L = [['', 'Cette semaine'], ['fiches', 'Fiches'], ['resumes', 'Résumés'], ['prog', 'Progression annuelle'], ['planmois', 'Planning mensuel'], ['edt', 'Emploi du temps'], ['eval', 'Évaluations'], ['calcul', 'Calcul'], ['dictees', 'Dictées'], ['conjugaison', 'Conjugaison'], ['pexec', "Point d'exécution"]];
